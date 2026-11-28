@@ -1,9 +1,16 @@
-# AI 開發規則
+# 籌碼雷達｜AI 開發入口
 
-每次任務與中斷恢復先讀本檔及 [PROJECT_STATE.md](PROJECT_STATE.md)。依任務讀 [產品規格](PRODUCT_SPEC.md)、[架構](ARCHITECTURE.md)、[路線圖](ROADMAP.md)、[驗收](ACCEPTANCE.md)、[資料來源](docs/DATA_SOURCES.md)、[資料契約](docs/DATA_SCHEMA.md) 或 [決策](docs/DECISIONS.md)。
+## 開工與續跑
+1. 先讀本檔及工作分支 PROJECT_STATE.md 的版本鎖、批次索引、檢查點；只讀當前任務段。main 的導航狀態不是施工指令。
+2. 核對 git status --short、git branch --show-current、git rev-parse HEAD、目標版本、產品基準 SHA/Tag、任務 ID、前置驗收及相關 PR。不一致、工作樹有未明變更或缺前置即停止，禁止覆蓋或自行改基準。
+3. 只讀任務指定文件章節、程式入口和測試。先搜尋符號/ID，再展開必要上下文。禁止開工預讀全 repo、舊企劃、archive、完整 CI 日誌；擴讀記原因。入口與狀態摘要目標合計約 1500 tokens（估計，非模型配額保證）。
+4. 一次只做一個已授權任務，依固定步驟執行。缺少技術決策或驗收門檻即 BLOCKED，交企劃補契約，不自行跳批、改方案、重構或新增功能。僅允許等價局部實作。
+5. 每次實質變更、測試完成或中斷前更新 PROJECT_STATE 當前檢查點：完成步驟、產品/文件提交、測試結果/連結、阻塞及下一個唯一動作。提交後停止，不自動做下一批；重啟只補剩餘步驟。
 
-開工先核對工作區、遠端 HEAD、分支、Tag、PR、Release 資產與 CI，記錄基準與當批停止條件。沿用既有實作，重構前建立可重現問題、依賴分析、回歸及回退方案。小批次驗證後提交，於 PROJECT_STATE 記錄來源及候選 SHA、分支、PR、修改目的、測試命令與結果、ZIP 與雜湊、阻塞及續跑方式。
-
-產品負責人批准需求變更、正式合併及發布。Beta 發布須當批授權。正式驗收由獨立驗收助理判定。保留 JL、Android、歷史分支與 Tag，禁止強推、改寫歷史或修改友方儲存庫。外部來源確認授權，憑證不得寫入版本庫或日誌。工作止於當批邊界。
-
-本輪各批授權與停止條件見 [決策](docs/DECISIONS.md)。封存文件僅供對照適用版本的證據及公式；新任務依現行權威文件執行。以 [缺陷台帳](docs/BUG_TRACKER.md) 與提交、成品、測試紀錄追蹤修正。
+## 權威文件（按需讀）
+- PROJECT_STATE：當版唯一施工計畫、任務及進度；新版本重新規劃，禁止沿用舊版狀態。
+- PRODUCT_SPEC：需求；ARCHITECTURE：技術契約；ACCEPTANCE：共用驗收 ID；docs/DECISIONS：已批准/待決事項；ROADMAP：跨版本方向，不授權施工。
+- README：公開下載指標；docs/VERSION_INDEX：資產索引；docs/BUG_TRACKER：缺陷與關閉證據；docs/CHANGELOG：已交付變更。
+- 同一事實只在權威處維護，其他文件引用；在同批核對受影響文件，矛盾未解決不得施工。歷史由 Git/PR/CI 保存，不累加活文件。
+- 企劃秘書確認需求、拆批、編寫完整契約；總管執行；獨立驗收助理判定 PASS/FAIL/BLOCKED。Server CI 不等於 Windows 11 實機 PASS。
+- 保護既有功能、使用者資料、JL/Android、歷史 refs；禁止強推、修改友方 repo、洩漏憑證、弱化安全、偽造測試。未經批准不變更公開通道、合併 main 或正式發布。外部資料必須具授權。
