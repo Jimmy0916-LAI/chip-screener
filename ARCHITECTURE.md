@@ -20,7 +20,7 @@
 - 按需下載，限制記憶體、並行請求及暫存容量。
 - 管理端驗證資料後上傳，普通使用者預設唯讀。
 - 資料欄位及來源依 [DATA_SCHEMA.md](docs/DATA_SCHEMA.md)、[DATA_SOURCES.md](docs/DATA_SOURCES.md) 管理。
-- 保留必要的離線啟動資料及使用者設定。
+- 保留必要的離線啟動資料；個人持久資料集中 `resources/Personal Data/`，市場歷史預設不落地，合法私人分點歷史及明確匯入內容例外，見 DATA_SCHEMA。
 
 ## 更新架構
 
@@ -31,6 +31,7 @@
 - 更新失敗或健康檢查失敗時自動回退。
 - 官方 main README 的唯一 Stable／Beta 標記表是更新指標；空通道使用 `—`，不得推定較高版本。解析及驗證失敗停止更新；通道切換及 Beta 發布須當批授權。
 - ZIP、SHA256SUMS.txt、update-manifest.json 由同一受測提交建置；manifest 核對 schema、版號、提交、架構、資料相容範圍、ZIP URL、大小及 SHA-256，包內 resources/update-package.json 身分須一致。固定入口、使用者資料及版本槽位分離；只清理受控更新暫存與過期包。
+- 可攜資料根由固定啟動入口解析，不依賴當前工作目錄或版本槽位。`resources/Personal Data/` 為受保護資料根，發布包不攜帶真實個資，更新器不得覆蓋、刪除、遍歷外部連結或當成程式碼執行。更新採 staging、驗包、停止服務、鎖定寫入、可逆遷移、健康檢查、提交切換；失敗回復版本與相容資料。大型歷史優先保留原地，只備份受遷移影響的資料或索引，不每次複製全庫；舊版回退與個資 schema 相容性必須驗證。舊 AppData 及瀏覽器資料一次性遷移需預覽、校驗、保留來源至驗證成功；不得靜默丟失。手動升級可在兩版關閉時搬移完整資料夾，首次啟動驗版本與資料完整性。
 - 建置入口 `desktop/package.py`，版本來源 `desktop/scripts/release_meta.json`；固定內嵌 Windows Python 及依賴雜湊。舊包缺 manifest 僅可手動遷移。三項交付須先驗證舊更新器相容過渡。
 
 ## 資源管理
@@ -72,3 +73,7 @@
 - `pass` 表示資料充足且符合，`miss` 表示資料充足且未符合，`unknown` 表示缺少判定所需的資料或證據。`all` 中任一 `miss` 即為 `miss`，全數 `pass` 才為 `pass`。`any` 中任一 `pass` 即為 `pass`，全數 `miss` 才為 `miss`。其餘組合為 `unknown`。
 - `desktop/scripts/build_dashboard.py` 將同一策略腳本依序載入正式 renderer，早於 `core/settings.js`、`pages/settings.js` 與 `pages/screen.js`。設定端驗證策略參數。篩選頁準備時點，將 `scan` 週結果與本機行情快取傳給引擎，再將三態映射至原列狀態。舊設定及只選集保時沿用週篩選入口。
 - 獨立入口為 `node --test desktop/qa/signal-engine.test.cjs`。以固定交易日曆、日 K 與週結果在空白 VM 載入正式腳本。相同指令也驗證正式設定與篩選頁呼叫端。完整 renderer 回歸可由 `desktop/qa/v065_browser_checks.py` 的 `verify_signal_strategy` 執行 065-S01–04，涵蓋設定套用與重載、三態組合、行情缺失及 CSV 一致性。
+
+## AI 友善擴充（分階段目標）
+
+在既有模組化單體上逐步建立功能註冊／擴充點、版本化契約、最小模組範例與固定測試入口。每個功能清楚列出責任、檔案位置、資料輸入輸出、權限及依賴；使用正式共用服務，不複製核心。預設使用原始碼修改後獨立測試、整合、重建，不在未經審查的情況下動態執行任意外部程式。v1.0.0 公測後目標為可從乾淨原始碼建置及讓 AI 依文件新增一個獨立功能並通過回歸；開源授權及相依項由正式發布批次確認。

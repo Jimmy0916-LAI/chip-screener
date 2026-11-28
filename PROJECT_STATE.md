@@ -14,10 +14,11 @@
 | ID | 任務 | 驗收 | 狀態 |
 |---|---|---|---|
 | B01 | 文件統一 | 單一狀態、權威文件精簡、無衝突 | PASS |
-| B06.0 | 獨立模組試點 | 不啟動主程式即可測試、接入後無回歸 | REVIEW |
+| B06.0 | 獨立模組試點 | 不啟動主程式即可測試、接入後無回歸 | PASS |
 | B02.1 | TLS／啟動 | 原 Windows 11 網路 RC7 正常 | REVIEW |
 | B02.2 | 更新 | RC7→RC8、固定入口、失敗回退 | TODO |
-| B02.3 | 三項交付與指引 | 完整 ZIP 根目錄僅 EXE、使用指引.html、resources；舊版遷移及更新回退通過 | TODO |
+| B02.3 | 三項交付與指引 | 完整 ZIP 根目錄僅 EXE、使用指引.html、resources；B02.4 後驗舊版遷移及更新回退 | TODO |
+| B02.4 | 可攜式個人資料 | resources/Personal Data 單一權威位置、設定遷移、手動搬移與更新失敗零資料損失 | TODO |
 | B03.1 | 資料倉 | 真實索引及授權分片可讀 | BLOCKED |
 | B03.2 | 資料服務 | 按需讀取、RAM、錯誤與缺失處理 | TODO |
 | B04.1 | 集保 | 歷史與固定案例對帳 | TODO |
@@ -27,14 +28,14 @@
 | B05.1 | SAVE | 拒寫、部分寫入、重開設定一致 | REVIEW |
 | B05.2 | CSV | 日期、必填值、預覽及失敗保留原資料 | REVIEW |
 | B05.3 | PEAK | 加入未來行情／股本不改歷史結果 | REVIEW |
-| B05.4 | 券商分點 | 合法來源、當日／60 交易日覆蓋、對帳、續跑與容量 | BLOCKED |
+| B05.4 | 券商分點（移至 v0.6.6） | 合法來源、當日／60 交易日覆蓋、全市場目標、對帳、續跑與容量 | BLOCKED（v0.6.6） |
 | B05.5 | AI | 四家供應商、金鑰隔離、停用零外送、降級及純模擬 | REVIEW |
 | B06.1 | 後端 | 路由與服務分離 | TODO |
 | B06.2 | 前端 | 功能狀態、事件、UI、資料存取分離 | TODO |
 | B06.3 | 資源 | 關窗後釋放程序及暫存 | TODO |
 | B07 | 發布驗收 | 完整回歸、實機、批准 | TODO |
 
-B01 已通過，接續 B06.0；TLS 實機與資料倉受阻不阻止無依賴的沙盒開發。依賴未驗收不得接入或發布。
+B01、B06.0 已通過。接續 B02.1 原 Windows 11 TLS 實機確認，再 B02.2；B02.4 可獨立規格化與沙盒開發，最終 B02.3 交付須整合並驗收 B02.2、B02.4。資料倉受阻不阻止無依賴的沙盒開發。依賴未驗收不得接入或發布。B05.4 進階分點經產品決策移至 v0.6.6；既有分點入口不得冒充完整可用功能。
 
 ## B01 獨立驗收｜PASS
 
@@ -43,12 +44,16 @@ B01 已通過，接續 B06.0；TLS 實機與資料倉受阻不阻止無依賴的
 - 原清理交接記錄：#1–7、#14–15（提交已納入 develop）、#18、#21 已關閉；#9–13 暫留，#19 更新修復待驗。此為既有紀錄，非本批重新審查 PR。
 - 僅 B01 結案；產品功能、成品 ZIP、Windows 11、TLS、資料中心及正式發布不在本次驗收範圍，既有阻塞及待驗狀態不變。
 
-## 當前任務｜B06.0（試點施工，REVIEW）
+## B06.0 獨立驗收｜PASS
 
 - develop 基準 `af9f80bba8fc1cb5b1ff86c1ee3a2aaa6789e3ec`。Node 24.22.3 執行 `node --test desktop/qa/signal-engine.test.cjs`，基準 8/8，候選 11/11（10 項核心測試、1 項正式呼叫端相容性測試）。
 - 正式 `signal-engine.js` 只依賴 JavaScript 內建功能。由 `build_dashboard.py` 載入同一份腳本，`core/settings.js` 與策略設定頁驗證參數，篩選頁將週引擎結果及日 K 快取傳入。既有計算保留，契約與回退步驟見 [技術架構](ARCHITECTURE.md#b060-策略引擎契約)。
-- Linux Chromium 156／Playwright 1.62 執行正式建置的 renderer，透過迴路本機服務及合成日 K 完成 065-S01–04。涵蓋 MACD、突破前高、集保列狀態、任一／全部、缺行情、具名策略重載及 CSV 一致性，無瀏覽器頁面錯誤。Windows EXE 與獨立驗收待安排。
-- 候選工作分支 `codex/b06-0-signal-engine`，目標 develop。若未合併可關閉 PR，合併後可透過 develop 回退 PR 反轉該批提交並重跑回歸。
+- Linux Chromium 156／Playwright 1.62 執行正式建置的 renderer，透過迴路本機服務及合成日 K 完成 065-S01–04。涵蓋 MACD、突破前高、集保列狀態、任一／全部、缺行情、具名策略重載及 CSV 一致性，無瀏覽器頁面錯誤。開發端結果已由獨立驗收複驗。
+- 候選 `f0df9e69dbf1de827acbe23641c245b66bcfc79b`，[PR #22](https://github.com/Jimmy0916-LAI/chip-screener/pull/22)，已合併至 develop，落點 `e933f8029f4d6d82caa351d7e0f0d68f628095b0`。獨立驗收回報：Node 8/8→11/11、Chromium 143／Playwright 1.62 正式 renderer 065-S01–04、引擎逐字一致、頁面錯誤 0、反向差異還原基準；Windows Server 2022 build/windows 通過，證據 ZIP 雜湊及完整性通過。執行長另核對候選與 [CI run 46167454603](https://github.com/Jimmy0916-LAI/chip-screener/actions/runs/46167454603) 成功狀態及合併結果。Windows 11 實機、實際 Release ZIP、真實網路日 K 未驗，本次僅模組試點結案。回退使用針對合併落點的 PR 並重跑回歸。
+
+## 當前任務｜B02.1（TLS 實機，REVIEW）
+
+- 先使用 PR #19 固定 RC7 候選，在原曾失敗的 Windows 11 網路執行 T01；成功後再執行 T02 RC7→RC8。不可把 Windows Server 證據當作實機結果。若失敗僅定位並修復該問題；不改公開通道。
 
 ## 未完成及證據
 
@@ -57,7 +62,7 @@ B01 已通過，接續 B06.0；TLS 實機與資料倉受阻不阻止無依賴的
 - 資料倉建庫 403、DR 原件缺失、歷史母體及日 K 覆蓋不足；參照既有 DATA_SCHEMA、DATA_SOURCES。
 - UPD 歸 B02；SAVE/CSV/PEAK 歸 B05.1–3，已有開發端修復待複驗；COVER 歸 B04.2–3、LIFE 歸 B06.3（程序、埠、長跑及異常退出）、DOC 原件歸 B03.1。AI 真實付費 API 尚待驗。分點 2330/6261 各 60 交易日目標，授權及來源未決。
 - 待決：公開分發權限與簽章、歷史公布證據、動態股票母體與 400–1,000 張互斥級距、成交成本及資料授權；不得以未確認假設發布。
-- 後續方向（不授權施工）：v0.7.0 底峰與逐日回放、v0.8.0 多策略與可重現回測。新版本按需求重規劃，按需讀歷史契約；先保留舊估算及 A/B 行為。
+- 2026-11-29 產品決策：採納 [PRODUCT_SPEC.md](PRODUCT_SPEC.md) 版本路線與可攜式資料原則。v0.6.5 核心穩定化及第一個 Stable 目標；v0.6.6 進階資料與分點；v0.7.0 籌碼看盤；v0.8.0 量化研究；v0.9.0 AI 工作站；v1.0.0 公測後成熟開源產品。後續版本不等於當批施工授權；先保留舊估算及 A/B 行為。
 - 歷史固定來源：[清理前 Git 樹](https://github.com/Jimmy0916-LAI/chip-screener/tree/2c4a29dcd1a075890313fd47602f63d887cc2b41)，按需查 ROADMAP.md 及 docs/ 的 VERSION_PLAN_20261127、V065_SCOPE、BUG_TRACKER、DECISIONS、UPDATE_RELEASE、VERSION_INDEX、CHANGELOG。新規格優先；未結案的舊測試不得省略。
 - 證據：PR #15（RC4）、PR #19（RC7/8）、PR #21（任務契約）；Git 保存歷史。
 - 檢查點：文件清理提交 e8e864e40f1cd0eeb869f8b17913731bdcf4de23（develop）、c42316d6253a003072b0239da61755be58563dbb（main）；指引來源 365cffb。完整 SOP 獨立保存。未改產品程式或 RC4 指標，未執行產品測試。
