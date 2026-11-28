@@ -7,3 +7,7 @@
 | v0.6.5-rc.2 | 6e824d3a8ba0d9b4c00e9e55870d1dd50d60eb79 | [RC2](https://github.com/Jimmy0916-LAI/chip-screener/releases/tag/v0.6.5-rc.2) | [Windows CI](https://github.com/Jimmy0916-LAI/chip-screener/actions/runs/46054234686) |
 
 [目前下載](../README.md) · [版本變更](CHANGELOG.md) · [當前基準](../PROJECT_STATE.md) · [完整歷史索引](archive/main-20261128/VERSION_INDEX.md)
+
+## 最新開發線（不複製施工狀態）
+
+RC5–RC8 資產、變更與缺陷狀態請依 [PR #21 的產品工作線文件](https://github.com/Jimmy0916-LAI/chip-screener/pull/21/files)；RC7/RC8 測試證據見 [PR #19](https://github.com/Jimmy0916-LAI/chip-screener/pull/19)。公開指標仍為 README 的 RC4，不代表最新候選已正式驗收。
