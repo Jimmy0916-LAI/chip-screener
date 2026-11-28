@@ -31,3 +31,7 @@
 ## P0-UPD-TLS
 
 Windows 11 x64 實機回報 RC5 在「檢查程式更新」收到 `CERTIFICATE_VERIFY_FAILED — unable to get local issuer certificate (_ssl.c:1032)`，驗收 FAIL。發布指標仍維持原指定。修復驗收要比對實際 RC5 與候選 ZIP，核對 Windows 憑證鏈、HTTPS 代理、GitHub 及市場來源，以及固定入口離線遷移與跨版。原使用者所在網路的憑證與代理原因待在同一實機確認。
+
+## P0-UPD-TLS
+
+RC5 在原 Windows 11 網路驗收 FAIL；RC7/RC8 開發端原生 TLS、離線修復、跨版與回退已測。尚未結案，須依 PROJECT_STATE T01/T02 獨立驗收。[證據](evidence/p0-upd-tls/README.md)。資料中心建庫 403 仍阻塞，骨架不視為可供應資料。
