@@ -19,7 +19,7 @@
 - 讀取順序：工作階段 RAM → GitHub 資料倉 → 合法外部來源。
 - 按需下載，限制記憶體、並行請求及暫存容量。
 - 管理端驗證資料後上傳，普通使用者預設唯讀。
-- 資料欄位及來源依 DATA_SCHEMA.md、DATA_SOURCES.md 管理。
+- 資料欄位及來源依 [DATA_SCHEMA.md](https://github.com/Jimmy0916-LAI/chip-screener/blob/develop/docs/DATA_SCHEMA.md)、[DATA_SOURCES.md](https://github.com/Jimmy0916-LAI/chip-screener/blob/develop/docs/DATA_SOURCES.md) 管理。
 - 保留必要的離線啟動資料及使用者設定。
 
 ## 更新架構
@@ -29,6 +29,9 @@
 - 下載完整版本，驗證完整性後再切換。
 - 保留固定啟動入口及上一可用版本。
 - 更新失敗或健康檢查失敗時自動回退。
+- 官方 main README 的唯一 Stable／Beta 標記表是更新指標；空通道使用 `—`，不得推定較高版本。解析及驗證失敗停止更新；通道切換及 Beta 發布須當批授權。
+- ZIP、SHA256SUMS.txt、update-manifest.json 由同一受測提交建置；manifest 核對 schema、版號、提交、架構、資料相容範圍、ZIP URL、大小及 SHA-256，包內 resources/update-package.json 身分須一致。固定入口、使用者資料及版本槽位分離；只清理受控更新暫存與過期包。
+- 建置入口 `desktop/package.py`，版本來源 `desktop/scripts/release_meta.json`；固定內嵌 Windows Python 及依賴雜湊。舊包缺 manifest 僅可手動遷移。三項交付須先驗證舊更新器相容過渡。
 
 ## 資源管理
 
@@ -43,6 +46,7 @@
 - 集中管理設定、錯誤處理及版本資訊。
 - 核心計算與外部服務分離，便於獨立測試。
 - 重構以既有功能正常運作為前提。
+
 ## 獨立功能開發
 
 - 採模組化單體：保留同一套程式及發布包，各功能具獨立入口、明確資料契約與測試。
