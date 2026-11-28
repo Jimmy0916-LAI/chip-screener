@@ -13,7 +13,7 @@
 
 | ID | 任務 | 驗收 | 狀態 |
 |---|---|---|---|
-| B01 | 文件統一 | 單一狀態、權威文件精簡、無衝突 | WIP |
+| B01 | 文件統一 | 單一狀態、權威文件精簡、無衝突 | REVIEW |
 | B06.0 | 獨立模組試點 | 不啟動主程式即可測試、接入後無回歸 | TODO |
 | B02.1 | TLS／啟動 | 原 Windows 11 網路 RC7 正常 | REVIEW |
 | B02.2 | 更新 | RC7→RC8、固定入口、失敗回退 | TODO |
@@ -38,9 +38,9 @@
 
 ## 當前任務｜B01
 
-- 負責：企劃秘書。六份核心文件已依所有者確認內容更新（6／6）；使用指引來源 desktop/assets/使用指引.html 已提交。下一步只整合未完成的舊台帳與路線圖、核對舊 PR 成果保留及文件一致性，再結束 B01。
-- 不新增文件 PR；#18、#21 的歷史契約固定保存，清理後不得合併覆蓋新版規則。
-- 文件整理不修改產品、下載指標或歷史分支。
+- 文件整理完成（6／6），18 份重複文件已移除；已核對 main/develop 文件樹及變更範圍，僅 Markdown 變更，待獨立驗收結案。
+- 已關閉 #1–7、#14–15（提交已納入 develop）、#18、#21（文件已取代）；保留所有分支、Tag、Release。#9–13 有獨立提交，暫留且不作日常施工入口；#19 是更新修復待驗。
+- 下一動作：獨立驗收 B01 的權威文件、歷史連結及下載格式；通過即進入 B06.0，不重寫規格。
 
 ## 下一批｜B06.0（試點規劃）
 
@@ -57,6 +57,6 @@
 - UPD 歸 B02；SAVE/CSV/PEAK 歸 B05.1–3，已有開發端修復待複驗；COVER 歸 B04.2–3、LIFE 歸 B06.3（程序、埠、長跑及異常退出）、DOC 原件歸 B03.1。AI 真實付費 API 尚待驗。分點 2330/6261 各 60 交易日目標，授權及來源未決。
 - 待決：公開分發權限與簽章、歷史公布證據、動態股票母體與 400–1,000 張互斥級距、成交成本及資料授權；不得以未確認假設發布。
 - 後續方向（不授權施工）：v0.7.0 底峰與逐日回放、v0.8.0 多策略與可重現回測。新版本按需求重規劃，按需讀歷史契約；先保留舊估算及 A/B 行為。
-- 歷史固定來源（僅相關任務讀）：[原版企劃](https://github.com/Jimmy0916-LAI/chip-screener/blob/2c4a29dcd1a075890313fd47602f63d887cc2b41/docs/VERSION_PLAN_20261127.md)、[v0.6.5 功能與驗收](https://github.com/Jimmy0916-LAI/chip-screener/blob/2c4a29dcd1a075890313fd47602f63d887cc2b41/docs/V065_SCOPE.md)、[缺陷台帳](https://github.com/Jimmy0916-LAI/chip-screener/blob/2c4a29dcd1a075890313fd47602f63d887cc2b41/docs/BUG_TRACKER.md)、[發布契約](https://github.com/Jimmy0916-LAI/chip-screener/blob/2c4a29dcd1a075890313fd47602f63d887cc2b41/docs/UPDATE_RELEASE.md)、[決策](https://github.com/Jimmy0916-LAI/chip-screener/blob/2c4a29dcd1a075890313fd47602f63d887cc2b41/docs/DECISIONS.md)、[版本索引](https://github.com/Jimmy0916-LAI/chip-screener/blob/2c4a29dcd1a075890313fd47602f63d887cc2b41/docs/VERSION_INDEX.md)、[歷史變更](https://github.com/Jimmy0916-LAI/chip-screener/blob/2c4a29dcd1a075890313fd47602f63d887cc2b41/docs/CHANGELOG.md)、[舊路線圖](https://github.com/Jimmy0916-LAI/chip-screener/blob/2c4a29dcd1a075890313fd47602f63d887cc2b41/ROADMAP.md)。新規格優先；未結案的舊測試不得省略。
+- 歷史固定來源：[清理前 Git 樹](https://github.com/Jimmy0916-LAI/chip-screener/tree/2c4a29dcd1a075890313fd47602f63d887cc2b41)，按需查 ROADMAP.md 及 docs/ 的 VERSION_PLAN_20261127、V065_SCOPE、BUG_TRACKER、DECISIONS、UPDATE_RELEASE、VERSION_INDEX、CHANGELOG。新規格優先；未結案的舊測試不得省略。
 - 證據：PR #15（RC4）、PR #19（RC7/8）、PR #21（任務契約）；Git 保存歷史。
-- 檢查點：README 與產品規格已同步 main/develop；指引來源提交 365cffbf241985ff8b1348d5612185ad1b04d434。完整 SOP 仍獨立存放。未改封裝或更新器，未執行產品測試，未變更 RC4 下載指標。下一步：B01 文件收尾。
+- 檢查點：文件清理提交 e8e864e40f1cd0eeb869f8b17913731bdcf4de23（develop）、c42316d6253a003072b0239da61755be58563dbb（main）；指引來源 365cffb。完整 SOP 獨立保存。未改產品程式或 RC4 指標，未執行產品測試。
