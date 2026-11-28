@@ -8,4 +8,4 @@
 | 手動 CSV | 保留來源，時點待證，不能進嚴格歷史判定。歷史格式及解析缺陷見架構。 |
 | 第三方歷史與券商分點 | 研究候選。逐項驗授權、缺期、修訂、單位及涵蓋；未上榜保留缺值，分點為券商通路。 |
 
-[外部來源與樣本原始調查](research/EXTERNAL_DATA_SOURCES_20261127.md) · [RC4 資料盤點](archive/main-20261128/PROJECT_STATE.md) · [資料契約](DATA_SCHEMA.md)
+[外部來源與樣本原始調查](research/EXTERNAL_DATA_SOURCES_20261127.md) · [RC4 資料盤點](https://github.com/Jimmy0916-LAI/chip-screener/blob/2c4a29dcd1a075890313fd47602f63d887cc2b41/docs/archive/main-20261128/PROJECT_STATE.md) · [資料契約](DATA_SCHEMA.md)
