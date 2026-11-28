@@ -1,10 +1,12 @@
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { test } = require('node:test');
 const { createContext, runInContext } = require('node:vm');
 
 const context = createContext();
-const core = readFileSync(require.resolve('../src/renderer/core/signal-engine.js'), 'utf-8');
+const readRenderer = path => readFileSync(join(__dirname, '../src/renderer', path), 'utf-8');
+const core = readRenderer('core/signal-engine.js');
 const { validateSignalStrategy, prepareSignalTime, evaluateSignalStrategy, combineSignals } =
   runInContext(core + '\n({ validateSignalStrategy, prepareSignalTime, evaluateSignalStrategy, combineSignals })', context);
 
@@ -109,4 +111,81 @@ test('future bars, timestamps, and unfinished sessions cannot affect the evaluat
   assert.equal(evaluate(strategy, { bars: full, fetched: sessions[34] + 'T15:00:00' }).state, 'unknown');
   assert.equal(prepareSignalTime(sessions, sessions[34] + 'T13:29:59+08:00').day, sessions[33]);
   assert.equal(prepareSignalTime(sessions, sessions[34] + 'T13:30:00+08:00').day, sessions[34]);
+});
+
+test('strategy validation and repeated evaluation leave caller inputs unchanged', () => {
+  const input = Object.freeze({
+    version: 1, mode: 'all', enabled: Object.freeze(['tdcc', 'macd', 'breakout']),
+    macd: Object.freeze({ fast: 12, slow: 26, signal: 9 }), breakoutDays: 20
+  });
+  const strategy = validateSignalStrategy(input);
+  assert.notStrictEqual(strategy.enabled, input.enabled);
+  assert.notStrictEqual(strategy.macd, input.macd);
+  Object.freeze(strategy.enabled);
+  Object.freeze(strategy.macd);
+  Object.freeze(strategy);
+
+  const calendar = Object.freeze([...sessions]);
+  const time = Object.freeze(prepareSignalTime(calendar, asOf));
+  const bars = Object.freeze(closeSeries(110).map(bar => Object.freeze(bar)));
+  const weekly = Object.freeze({ pass: true, insufficient: false, reason: '固定週資料' });
+  const evidence = Object.freeze({ weekly, prices: Object.freeze(packet(bars)), time });
+  const original = JSON.stringify({ input, strategy, evidence });
+  const first = evaluateSignalStrategy(strategy, evidence);
+  assert.equal(first.state, 'pass');
+  assert.deepEqual(evaluateSignalStrategy(strategy, evidence), first);
+  assert.equal(JSON.stringify({ input, strategy, evidence }), original);
+});
+
+test('the renderer script evaluates in a fresh VM with only ECMAScript globals', () => {
+  const isolated = createContext();
+  runInContext(core, isolated, { filename: 'signal-engine.js' });
+  assert.equal(runInContext(`
+    const time = prepareSignalTime(['2026-01-01'], '2026-01-01T13:30:00+08:00');
+    evaluateSignalStrategy(validateSignalStrategy(), {
+      weekly: { pass: true, reason: '固定週資料' }, time
+    }).state
+  `, isolated), 'pass');
+});
+
+test('renderer settings and screen use the same engine with legacy and combined strategies', () => {
+  const renderer = createContext({
+    INITIAL_DATA: {},
+    sessions, asOf,
+    fixturePrices: { '2330': packet(closeSeries(110)) }
+  });
+  for (const path of ['core/constants.js', 'core/signal-engine.js', 'core/settings.js', 'pages/screen.js']) {
+    runInContext(readRenderer(path), renderer, { filename: path });
+  }
+  const result = runInContext(`
+    const settings = validateSettings({});
+    const strategy = {
+      ...DEFAULT_SIGNAL_STRATEGY, enabled: ['tdcc', 'macd', 'breakout'], mode: 'any'
+    };
+    const time = prepareSignalTime(sessions, asOf);
+    signalPrices = fixturePrices;
+    const weekly = { code: '2330', pass: false, reason: '比例未連升' };
+    const any = combinedSignalRow(weekly, validateSettings({ signals: strategy }).signals, time);
+    const all = combinedSignalRow(weekly, validateSettings({ signals: { ...strategy, mode: 'all' } }).signals, time);
+    const missing = combinedSignalRow({ ...weekly, code: '1101' }, strategy, time);
+    ({
+      noLegacySignals: !Object.hasOwn(settings, 'signals'),
+      legacyUsesPrices: usesPriceSignals(settings),
+      tdccUsesPrices: usesPriceSignals({ signals: DEFAULT_SIGNAL_STRATEGY }),
+      any, all, missing
+    });
+  `, renderer);
+  assert.equal(result.noLegacySignals, true);
+  assert.equal(result.legacyUsesPrices, false);
+  assert.equal(result.tdccUsesPrices, false);
+  assert.deepEqual(Array.from(result.any.signals.conditions, c => [c.id, c.state]),
+                   [['tdcc', 'miss'], ['macd', 'pass'], ['breakout', 'pass']]);
+  assert.equal(result.any.signals.day, sessions[34]);
+  assert.equal(result.any.signals.asOf, asOf);
+  assert.equal(result.any.pass, true);
+  assert.match(result.any.reason, /大股東連續增持｜不符合｜比例未連升/);
+  assert.equal(result.all.signals.state, 'miss');
+  assert.equal(result.all.pass, false);
+  assert.equal(result.missing.signals.state, 'unknown');
+  assert.equal(result.missing.insufficient, true);
 });

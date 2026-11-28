@@ -7,12 +7,7 @@ from pathlib import Path
 from playwright.sync_api import expect
 
 
-def verify_v065(browser, url, output, errors, *, memory_only=False):
-    context = browser.new_context()
-    page = context.new_page()
-    page.on('pageerror', lambda exc: errors.append(str(exc)))
-    assert page.goto(url).ok
-
+def verify_signal_strategy(page, output, *, memory_only=False):
     def go(nav):
         page.locator(f'[data-nav="{nav}"]').first.click()
 
@@ -81,7 +76,18 @@ def verify_v065(browser, url, output, errors, *, memory_only=False):
     go('settings')
     expect(page.locator('#signalLookback')).to_have_value('18')
     expect(page.locator('#signalMacd')).to_be_checked()
-    print('065-S01–04 EXE: synthetic 2330 OHLC hits, another stock without daily coverage, all/any, named strategy reload, matching CSV', flush=True)
+    print('065-S01–04: synthetic 2330 OHLC hits, another stock without daily coverage, all/any, named strategy reload, matching CSV', flush=True)
+
+
+def verify_v065(browser, url, output, errors, *, memory_only=False):
+    context = browser.new_context()
+    page = context.new_page()
+    page.on('pageerror', lambda exc: errors.append(str(exc)))
+    assert page.goto(url).ok
+    verify_signal_strategy(page, output, memory_only=memory_only)
+
+    def go(nav):
+        page.locator(f'[data-nav="{nav}"]').first.click()
 
     go('software')
     page.locator('#swAiProvider').select_option('deepseek')
