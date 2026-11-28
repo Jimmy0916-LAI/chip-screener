@@ -1,27 +1,22 @@
-# 架構與功能盤點
+# 籌碼雷達｜技術架構
 
-## 六個邏輯模組
+## 模組邊界
+- 啟動器與生命週期：管理視窗、本機服務、更新助手、退出；避免影響無關程序。
+- UI：畫面、圖表、操作、狀態與進度；透過明確查詢/命令與應用服務互動。
+- 應用服務：API、任務調度、狀態及集中錯誤處理。
+- 量化核心：純計算籌碼、選股、策略與回測；明確輸入母體、時點、資料版本，輸出結果與理由。
+- AI：模型路由、安全憑證、分析與模擬；測試採替身。
+- 資料服務：Provider → 驗證、標準化及版本化 → 研究/API → UI/匯出；資料來源與計算分離。
+- 版本管理：官方 README 指標、manifest、完整包下載驗證、固定入口、健康檢查及回退。
 
-下列路徑以 [RC4 程式樹](https://github.com/Jimmy0916-LAI/chip-screener/tree/v0.6.5-rc.4/desktop) 為準。R01 維持實體目錄。Windows C 啟動器載入隨包 Python，啟動 localhost 服務及瀏覽器視窗。建置腳本將 JavaScript、CSS 及資料嵌入應用頁面。
+## 資料契約
+- 程式與市場資料分離。依統一索引選擇年度/月/類型；讀取順序：有效工作階段 RAM → GitHub 資料倉 → 合法來源。
+- 按需下載，限制記憶體、並行請求及暫存容量。一般使用者預設唯讀，不永久保存新市場資料。管理端驗證 schema/hash/授權後發布。
+- 保留必要固定離線基線及個人/既有資料。資料欄位、來源及修訂見 [DATA_SCHEMA](docs/DATA_SCHEMA.md) 與 [DATA_SOURCES](docs/DATA_SOURCES.md)。公開倉是否實際可用只看當前 PROJECT_STATE。
 
-| 模組 | RC4 實作與責任 | 目標邊界 |
-| --- | --- | --- |
-| UI／UX | `src/renderer/app.js`、`pages`、`components` 負責導覽、畫面與操作 | 依賴明確查詢／命令，集中錯誤和進度呈現 |
-| 量化研究 | `core/weekly-engine.js`、`signal-engine.js`、`peak-model.js` | 明確接收母體、可用時點與資料版本，輸出判定及原因 |
-| AI | `scripts/providers/ai_router.py`、`news_briefing.py`、`channels.py`、`ai_trader.py` | 路由、憑證及模擬與行情資料隔離，測試採替身 |
-| 資料服務與儲存 | `serve_local.py`、`core/storage-adapter.js`；服務快取在使用者資料目錄，策略與手動資料依賴瀏覽器設定檔 | 資料版本、相容與遷移由儲存服務控制 |
-| 資料來源 Provider | `scripts/market.py`、`weekly_evidence.py`、`providers/tw_market.py` 等 | 將來源資料轉為標準輸入，保留來源證據 |
-| 更新與發布 | `launcher.c`、`scripts/launcher.py`、`providers/updater.py`、`package.py`、`.github/workflows/v065-history.yml` | 更新器管理完整包與切換狀態；市場資料另有更新生命週期 |
+## 開發與安全
+- 單一職責、低耦合、高內聚、共用功能統一實作；增量修改，先建立固定回歸及回退。
+- Windows HTTPS 使用原生信任鏈修復方向；不得關閉憑證或主機名稱驗證。完整包切換安全停止、健康失敗回到上一可用版；最後一窗關閉後清理暫存及自有程序。
+- 具體程式路徑、符號及接口由當次任務契約依實際 Git 基準指定，禁止從過期架構推定實作。歷史 RC4 模組及故障另查 [RC4 程式樹](https://github.com/Jimmy0916-LAI/chip-screener/tree/v0.6.5-rc.4/desktop)、[缺陷台帳](docs/BUG_TRACKER.md)；進度不在本檔重複記錄。
 
-資料流為 Provider → 驗證、版本化快取 → 研究引擎或本機 API → UI 與匯出。未來共享資料查詢介面依 [資料契約](docs/DATA_SCHEMA.md) 設計。優先抽離 `app.js` 的狀態／HTTP 配接與 `serve_local.py` 的路由責任，先用固定案例鎖定行為，分批提交，可退回前一提交或候選包。
-
-## 功能盤點
-
-| 狀態 | 功能與證據 |
-| --- | --- |
-| 已實現並驗證 | 七頁、固定母體集保週篩、畫面／CSV、同窗週策略 A/B、2330 集保歷史、日 K 疊圖、策略保存正常路徑、自選與升降版回歸。範圍見 [Windows CI](https://github.com/Jimmy0916-LAI/chip-screener/actions/runs/46067740266) 與 [驗收紀錄](ACCEPTANCE.md)。 |
-| 已存在但未驗證 | 既有四家 AI 路由與三入口有模擬測試，付費真實呼叫待驗。MACD／前高有固定案例，全市場日 K 覆蓋未驗。Windows 11 實機待驗。 |
-| 故障 | 版本套用、回退和重啟 API 回 409，發行缺 manifest。策略拒寫仍報成功，手動 CSV 可收不存在日期及空值轉零。底峰基準受後續行情影響。見 `serve_local.py:1032`、`storage-adapter.js:68`、`data-io.js:135`、`peak-model.js:65`。 |
-| 尚未實作 | 正式收益回測、可重播歷史股票池、完整包更新協議、RC4 共享資料中心。現行線上名單僅更新名稱與市場，乾淨案日 K 快取為 0。 |
-| 已取消 | 獨立 HTML 產品及後續驗收。RC4 既有資產保留。 |
-| 待決策 | 動態母體範圍、多條件 A/B、歷史證據認定、券商分點授權及正式發布條件。見 [決策](docs/DECISIONS.md)。 |
+[產品需求](PRODUCT_SPEC.md) · [驗收](ACCEPTANCE.md) · [決策](docs/DECISIONS.md)
