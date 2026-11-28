@@ -54,3 +54,21 @@
 - 沙盒使用固定測試資料及替代服務，不要求啟動完整主程式。計算核心、介面與外部資料存取分離。
 - 接入主程式時只修改必要的功能註冊、路由或服務配接；單獨驗收與整合回歸皆須通過。
 - 先試點一個小模組，保留現有建置及 EXE 交付方式；不一次搬移全部目錄或重寫主程式。
+- 每個模組在權威架構文件記錄職責、公開介面、資料格式、可用時點、缺失處理與依賴。先記錄 develop 基準 SHA 與既有測試，再用固定合成資料驗證獨立入口、輸入不變與重複結果，並以正式實作走現有呼叫端的整合回歸。
+- 每個試點以可單獨回退的 PR 交付。合併前可關閉 PR。若合併後發現介面或既有行為回歸，從 develop 開回退 PR，反轉該批提交，重跑同一組獨立及整合測試。
+
+### B06.0 策略引擎契約
+
+`desktop/src/renderer/core/signal-engine.js` 負責根據呼叫端提供的證據判定集保、日線 MACD、突破前高及組合條件。它只使用標準 JavaScript 內建功能。行情擷取、週資料計算、時鐘讀取、設定儲存及畫面呈現由呼叫端負責。核心不得直接存取 DOM、網路、檔案、資料庫、使用者資料或應用程式全域狀態。
+
+| 公開介面 | 資料與責任 |
+|---|---|
+| `DEFAULT_SIGNAL_STRATEGY`、`SIGNAL_LABELS` | 預設 `version: 1`、`mode: 'all'`、`enabled: ['tdcc']`、MACD 12／26／9、前高 20 日。標籤以 `tdcc`、`macd`、`breakout` 為鍵。 |
+| `validateSignalStrategy(input)` | 省略參數時使用預設值。接收 `{version, mode, enabled, macd: {fast, slow, signal}, breakoutDays}`，回傳同欄位的新物件及獨立的 `enabled`、`macd`。接受版本 1、`all` 或 `any`、非空且不重複的已知條件。期間為整數，快線 2–60、慢線 3–120 且大於快線、訊號線 2–60、前高 2–120。無效設定會擲出例外，由呼叫端處理。 |
+| `prepareSignalTime(sessions, asOf)` | 接收依日期遞增且不重複的交易日曆（`YYYY-MM-DD`）及含 `Z` 或 UTC 偏移的時間字串。回傳 `{sessions, sessionIndex, day, instant, asOf}`，其中 `instant` 為 Unix 毫秒，`sessions` 為原日曆參照。以台北時間 13:30 為收盤界線。時間無效或無已收盤交易日時，`sessionIndex` 為 `-1`、`day` 為空字串。 |
+| `evaluateSignalStrategy(strategy, {weekly, prices, time})` | 傳入已驗證設定及上一步時點物件。可選 `weekly` 為帶有 `{pass, insufficient?, reason}` 的週引擎結果。可選 `prices` 為 `{fetched, bars}`，每根日 K 以 `[日期, 開, 高, 低, 收, ...]` 表示，OHLC 為有限數值。回傳 `{state, conditions, day, asOf}`，條件依啟用順序排列，每項為 `{id, state, reason, values}`。MACD 可判定時附 `{previousDif, previousDea, dif, dea}`，突破可判定時附 `{close, priorHigh}`，其餘 `values` 為 `null`。 |
+
+- 週資料的公布時點由集保週引擎驗證，策略引擎直接採用其判定與原因。日 K 的 `fetched` 須含時區且不晚於 `asOf`。忽略評估交易日之後的日 K，從評估日往前取連續有效資料，遇缺漏、當日重複或無效 OHLC 即截斷。MACD 至少需要 `slow + signal` 根，突破需要當日加前 `breakoutDays` 根。時點、證據或長度不足時，受影響條件為 `unknown`，較短且資料充足的條件仍可判定。
+- `pass` 表示資料充足且符合，`miss` 表示資料充足且未符合，`unknown` 表示缺少判定所需的資料或證據。`all` 中任一 `miss` 即為 `miss`，全數 `pass` 才為 `pass`。`any` 中任一 `pass` 即為 `pass`，全數 `miss` 才為 `miss`。其餘組合為 `unknown`。
+- `desktop/scripts/build_dashboard.py` 將同一策略腳本依序載入正式 renderer，早於 `core/settings.js`、`pages/settings.js` 與 `pages/screen.js`。設定端驗證策略參數。篩選頁準備時點，將 `scan` 週結果與本機行情快取傳給引擎，再將三態映射至原列狀態。舊設定及只選集保時沿用週篩選入口。
+- 獨立入口為 `node --test desktop/qa/signal-engine.test.cjs`。以固定交易日曆、日 K 與週結果在空白 VM 載入正式腳本。相同指令也驗證正式設定與篩選頁呼叫端。完整 renderer 回歸可由 `desktop/qa/v065_browser_checks.py` 的 `verify_signal_strategy` 執行 065-S01–04，涵蓋設定套用與重載、三態組合、行情缺失及 CSV 一致性。

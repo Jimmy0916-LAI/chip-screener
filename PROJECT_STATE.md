@@ -14,7 +14,7 @@
 | ID | 任務 | 驗收 | 狀態 |
 |---|---|---|---|
 | B01 | 文件統一 | 單一狀態、權威文件精簡、無衝突 | PASS |
-| B06.0 | 獨立模組試點 | 不啟動主程式即可測試、接入後無回歸 | TODO |
+| B06.0 | 獨立模組試點 | 不啟動主程式即可測試、接入後無回歸 | REVIEW |
 | B02.1 | TLS／啟動 | 原 Windows 11 網路 RC7 正常 | REVIEW |
 | B02.2 | 更新 | RC7→RC8、固定入口、失敗回退 | TODO |
 | B02.3 | 三項交付與指引 | 完整 ZIP 根目錄僅 EXE、使用指引.html、resources；舊版遷移及更新回退通過 | TODO |
@@ -43,12 +43,12 @@ B01 已通過，接續 B06.0；TLS 實機與資料倉受阻不阻止無依賴的
 - 原清理交接記錄：#1–7、#14–15（提交已納入 develop）、#18、#21 已關閉；#9–13 暫留，#19 更新修復待驗。此為既有紀錄，非本批重新審查 PR。
 - 僅 B01 結案；產品功能、成品 ZIP、Windows 11、TLS、資料中心及正式發布不在本次驗收範圍，既有阻塞及待驗狀態不變。
 
-## 當前任務｜B06.0（試點規劃，TODO）
+## 當前任務｜B06.0（試點施工，REVIEW）
 
-- 先以既有 signal-engine.js 與 signal-engine.test.cjs 確認獨立模組測試方式；不得改現有策略公式。
-- 企劃釘定最小功能介面、測試資料、獨立入口、整合點及回退條件，再交總管施工。優先選擇不依賴真實網路或 UI 全域狀態的純計算。
-- 現有測試入口：node --test desktop/qa/signal-engine.test.cjs。沙盒驗收與主程式接入驗收分開；本批不重寫 app.js 或 serve_local.py。
-- 不擴大到所有模組；驗收後才按需複製成熟模式。
+- develop 基準 `af9f80bba8fc1cb5b1ff86c1ee3a2aaa6789e3ec`。Node 24.22.3 執行 `node --test desktop/qa/signal-engine.test.cjs`，基準 8/8，候選 11/11（10 項核心測試、1 項正式呼叫端相容性測試）。
+- 正式 `signal-engine.js` 只依賴 JavaScript 內建功能。由 `build_dashboard.py` 載入同一份腳本，`core/settings.js` 與策略設定頁驗證參數，篩選頁將週引擎結果及日 K 快取傳入。既有計算保留，契約與回退步驟見 [技術架構](ARCHITECTURE.md#b060-策略引擎契約)。
+- Linux Chromium 156／Playwright 1.62 執行正式建置的 renderer，透過迴路本機服務及合成日 K 完成 065-S01–04。涵蓋 MACD、突破前高、集保列狀態、任一／全部、缺行情、具名策略重載及 CSV 一致性，無瀏覽器頁面錯誤。Windows EXE 與獨立驗收待安排。
+- 候選工作分支 `codex/b06-0-signal-engine`，目標 develop。若未合併可關閉 PR，合併後可透過 develop 回退 PR 反轉該批提交並重跑回歸。
 
 ## 未完成及證據
 
