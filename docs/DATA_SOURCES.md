@@ -10,4 +10,4 @@
 
 [外部來源與樣本原始調查](research/EXTERNAL_DATA_SOURCES_20261127.md) · [RC4 資料盤點](https://github.com/Jimmy0916-LAI/chip-screener/blob/2c4a29dcd1a075890313fd47602f63d887cc2b41/docs/archive/main-20261128/PROJECT_STATE.md) · [資料契約](DATA_SCHEMA.md)
 
-個人保存、使用者匯入、匯出與再散布為不同權限；禁止共享不代表自動允許保存或分析。分點來源須按具體條款與資格分別確認；未確認前不抓取、不分發、不宣稱全市場覆蓋。允許私人歷史時只寫 Personal Data，預設不傳 GitHub。
+個人保存、使用者匯入、匯出與再散布為不同權限；禁止共享不代表自動允許保存或分析。分點來源須按具體條款與資格分別確認；未確認前不抓取、不分發、不宣稱全市場覆蓋。允許私人歷史時只寫 personal_data，預設不傳 GitHub。
