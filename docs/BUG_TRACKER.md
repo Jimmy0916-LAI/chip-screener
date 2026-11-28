@@ -13,3 +13,7 @@
 | DOC | Skill v1.0 獨立原文待補。 | 原件保存、原文比對及 DR-01～11 完整性檢查。 |
 
 [開發端與獨立驗收規格](../ACCEPTANCE.md) · [工程檢查點](../PROJECT_STATE.md)
+
+## 最新開發線（不複製施工狀態）
+
+RC5–RC8 資產、變更與缺陷狀態請依 [PR #21 的產品工作線文件](https://github.com/Jimmy0916-LAI/chip-screener/pull/21/files)；RC7/RC8 測試證據見 [PR #19](https://github.com/Jimmy0916-LAI/chip-screener/pull/19)。公開指標仍為 README 的 RC4，不代表最新候選已正式驗收。
