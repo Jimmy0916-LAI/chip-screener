@@ -1,6 +1,8 @@
-# 台股籌碼雷達
+# 籌碼雷達｜Chip Screener
 
-Windows 11 x64 台股研究工具，提供集保週篩、個股研究及策略比較。
+股票籌碼分析、選股、看盤、策略研究及 AI 輔助分析工具。
+
+## 版本下載
 
 <!-- CHIPSCREENER_UPDATE_CHANNELS_BEGIN -->
 | 通道 | 下載 |
@@ -9,8 +11,21 @@ Windows 11 x64 台股研究工具，提供集保週篩、個股研究及策略�
 | Beta | [Windows x64 ZIP](https://github.com/Jimmy0916-LAI/chip-screener/releases/download/v0.6.5-rc.4/ChipScreener-v0.6.5-rc.4-Windows-x64.zip) |
 <!-- CHIPSCREENER_UPDATE_CHANNELS_END -->
 
-完整解壓 ZIP，保留 `resources`，雙擊 `股票雷達.exe`。換版前在舊版軟體設定停止本機服務，將新版解壓至新資料夾。沿用原 Windows 帳號及瀏覽器設定檔讀取既有資料。
+Stable 適合日常穩定使用；Beta 提供新功能及修正，可能存在尚未發現的問題。
 
-Beta 目前提供 RC4 手動下載。RC4 已通過 Windows Server CI，Windows 11 x64 實機驗收待完成。
+目前測試版：v0.6.5-rc.4。
 
-[目前狀態](PROJECT_STATE.md) · [產品規格](PRODUCT_SPEC.md) · [架構](ARCHITECTURE.md) · [驗收](ACCEPTANCE.md) · [版本變更](docs/CHANGELOG.md)
+## 快速開始
+
+1. 下載完整 ZIP。
+2. 將全部檔案解壓縮至指定資料夾。
+3. 雙擊股票雷達.exe。
+
+不需另外安裝 Python、Node.js 或其他開發環境。
+
+## 其他資訊
+
+- [歷史版本與發布說明](https://github.com/Jimmy0916-LAI/chip-screener/releases)
+- [問題回報](https://github.com/Jimmy0916-LAI/chip-screener/issues)
+
+本工具僅供投資研究及模擬分析使用。
