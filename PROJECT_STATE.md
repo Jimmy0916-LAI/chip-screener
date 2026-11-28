@@ -33,7 +33,7 @@
 
 ## 當前任務｜B01
 
-- 負責：企劃秘書。AGENTS、PRODUCT_SPEC、ARCHITECTURE 已整理；PROJECT_STATE 已統一，下一步審查 ACCEPTANCE、README，整合舊台帳及路線圖。
+- 負責：企劃秘書。AGENTS、PRODUCT_SPEC、ARCHITECTURE、PROJECT_STATE、ACCEPTANCE 已整理（5／6）。下一步審查 README，整合舊台帳及路線圖。
 - 不新增文件 PR；#18、#21 為既有審查草稿，不直接合併覆蓋新版規則。
 - 文件整理不修改產品、下載指標或歷史分支。
 
@@ -50,4 +50,4 @@
 - 資料倉建庫 403、DR 原件缺失、歷史母體及日 K 覆蓋不足；參照既有 DATA_SCHEMA、DATA_SOURCES。
 - SAVE/CSV/PEAK 已有開發修復證據但仍需核對候選；COVER/LIFE 仍有缺口。舊缺陷台帳在整合完成前保留。
 - 證據：PR #15（RC4）、PR #19（RC7/8）、PR #21（任務契約）；Git 保存歷史。
-- 檢查點：本次僅更新文件，未執行產品測試。下一步審查 ACCEPTANCE.md。
+- 檢查點：AGENTS／ACCEPTANCE 精簡完成；完整 SOP 為獨立角色 Skill，不存入 Repo。既有驗收 ID 與固定案例由 ACCEPTANCE 的固定提交連結保留。本次未執行產品測試。下一步審查 README.md。
