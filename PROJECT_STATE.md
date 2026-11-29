@@ -18,7 +18,7 @@
 | B02.1 | TLS／啟動 | 原 Windows 11 網路 RC7 正常 | REVIEW |
 | B02.2 | 更新 | RC7→RC8、固定入口、失敗回退 | TODO |
 | B02.3 | 三項交付與指引 | 完整 ZIP 根目錄僅 EXE、使用指引.html、resources；B02.4 後驗舊版遷移及更新回退 | TODO |
-| B02.4 | 可攜式個人資料 | resources/personal_data 單一權威位置、設定遷移、手動搬移與更新失敗零資料損失 | REVIEW（F01–F03 待複驗）；整合 BLOCKED |
+| B02.4 | 可攜式個人資料 | resources/personal_data 單一權威位置、設定遷移、手動搬移與更新失敗零資料損失 | REVIEW（F04–F05 待複驗）；整合 BLOCKED |
 | B03.0 | 資料技術試點 | 真實合法代表樣本、壓縮／分片／查詢／RAM／封裝量測、遠端讀取模式與可恢復性 | BLOCKED |
 | B03.1 | 資料倉 | 真實索引及授權分片可讀 | BLOCKED |
 | B03.2 | 資料服務 | 按需讀取、RAM、錯誤與缺失處理 | TODO |
@@ -65,7 +65,35 @@ B01、B06.0 已通過。接續 B02.1 原 Windows 11 TLS 實機確認，再 B02.2
 - 待補：實際授權共享庫及私庫端點、實際 Release Parquet、限流與降級、連續 6／12 月、16／64／128 MiB 分片、歷史可用時點、並行復原、實際磁碟耗盡、Windows 內嵌 Python 相容及 Win11。04 無明確授權，不取用附件、不鏡像；分點合法樣本留 v0.6.6。B03.1 仍 BLOCKED。補驗先取得合法資料及真實授權測試端點；同一固定候選保留既有 PASS，新增證據後獨立複驗受影響項目。不得接入 B03.2 或發布未驗資料。
 - 執行安排：B02.1／B02.2 實機路線不變；可先推進無依賴的 B02.4 個人資料沙盒（不接正式更新器、不引入 DuckDB、不修改既有候選），不因 B03.0 阻塞停工。
 
-## B02.4 獨立驗收｜FAIL（沙盒）；正式整合 BLOCKED
+## B02.4 修復候選施工交接｜REVIEW（歷史紀錄）
+
+- 2026-11-29（台北時間），[PR #24](https://github.com/Jimmy0916-LAI/chip-screener/pull/24) 新固定候選 `5efa6378c341f7371f1105e4ea85726d49a4a3ac`，開發基準 `e79661f7b2c5b5b1e99737466816b2706a820ae6`；執行長核對遠端 head、基準、9 檔差異及兩組 CI 成功。PR 開放、未合併；變更限沙盒、QA、CI、文件與排除規則。
+- 開發回報：F01 不相容／未知資料庫拒絕覆寫；確認相容且損壞時先封存原檔及可判定非作用中日誌並驗 SHA。F02 驗核准來源與唯一相符暫存後續跑，未知暫存／來源變更／越界拒絕。F03 SQLite 開檔前唯讀檔頭拒絕 WAL（包括 checkpoint 後無附屬檔）。原 16 項加 7 項回歸，Linux 23/23、Windows D: 22 PASS/1 POSIX SKIP、既有設定及手動匯入 3/3 為開發回報；[沙盒 CI](https://github.com/Jimmy0916-LAI/chip-screener/actions/runs/46254050200) 及 [Windows 建置 CI](https://github.com/Jimmy0916-LAI/chip-screener/actions/runs/46254050185) 兩組工作成功已核對，未獨立執行測試。
+- 下一步：Work 獨立複驗固定候選，重現原三缺陷、核對修復及受影響回歸、資料 SHA 與失敗封存；不接正式 renderer／更新器，不合併、不發布。原獨立 FAIL 不撤銷；新候選 REVIEW 不等於 PASS。B02.1／B02.2 實機及 B02.4 正式整合前置不變。
+- 合夥人交接：可交付固定原始碼與隔離測試證據，禁止將沙盒候選宣稱已修復正式成品。新 Release、Stable 與 Beta 指標暫不切換；待實際成品及必要實機／回歸驗收通過後依 ACCEPTANCE 與創辦人批准發布。
+
+## B02.4 修復候選獨立複驗｜FAIL（沙盒）；正式整合 BLOCKED
+- 2026-11-29（台北時間），[PR #24](https://github.com/Jimmy0916-LAI/chip-screener/pull/24)。固定開發基準 `e79661f7b2c5b5b1e99737466816b2706a820ae6`，複驗候選 `5efa6378c341f7371f1105e4ea85726d49a4a3ac`，原失敗候選 `d1d7b1de09b9d3bf70002b83ac4733fa2262a574`。本節為獨立複驗結論，保留原施工與失敗紀錄。
+- 原 F01–F03 案例均修復：外來有效 schema 42 的現行資料庫及紀錄、SHA 保留。manifest 暫存寫完後中斷，可用同一已核准 SHA 重試並重入。WAL 無附屬檔時，檢查、重開、備份及還原均拒絕，現行與備份 SHA 不變。封存 manifest 拒寫時，現行檔、備份及日誌 SHA 不變，允許寫入後可安全還原。
+- 仍不結案。備份目的地若已有完整的外來或同應用程式較新 SQLite，`backup_database()` 仍以 schema 1 覆寫，原備份表及一筆測試紀錄消失。此風險原候選已存在。新增回歸：在 `.pending` 剛由本次遷移建立並仍為空時退出，原候選可用原 SHA 續跑，新候選拒絕。兩版均保留舊來源，新候選未發布半成品。
+- Linux 獨立重跑 23/23，既有設定與手動匯入 3/3。[沙盒 CI](https://github.com/Jimmy0916-LAI/chip-screener/actions/runs/46254050200) Linux 23/23、Windows Server 2025 原生 D: 22 PASS/1 POSIX SKIP。[Windows 舊成品 CI](https://github.com/Jimmy0916-LAI/chip-screener/actions/runs/46254050185) 為 RC5 既有產品回歸，ZIP、SHA 與 CI manifest 對應 `4f19982ab65ab6e6d906c4a0a1a7a737f3390fc8`，Git tree 與候選相同，未封裝 PersonalStore。驗收候選未接入產品。
+- 補驗備份目的地不相容／不明資料拒絕且 SHA 不變，以及剛建立暫存目錄中斷後安全重試。整合、正式更新回退、Win11 實機與發布驗收仍待驗，公開通道暫不切換。
+
+### 執行長決議｜F04–F05 最小修復
+
+- 2026-11-29：維持本候選 FAIL，正式整合 BLOCKED；原 PR #24 原分支接續。F01–F03 原案例及已通過的獨立證據保留。新缺陷編號與優先級由執行長指定。
+- P0 B02.4-F04：備份目的地保護。對外來 ID、同 ID 較新 schema、未知／拒讀／損壞／作用中日誌及無法確認所有權的既有目的地 fail closed；不得覆寫或刪除原檔、附屬檔及紀錄。合法既有備份更新須符合契約，並驗中斷、拒寫、原子提交及原備份保留。檢查備份與還原相同的安全邊界，不降低現行保護。
+- P1 B02.4-F05：空 .pending 建立後、manifest 暫存寫入前中斷的續跑回歸。以可驗所有權、核准來源指紋及狀態的 staging 協議解決，不把任意空目錄視為己有，不清除未知內容。覆蓋建立 staging／寫入 manifest／原子替換／後續發布各持久化中斷邊界、重複重試、來源變更、未知檔、越界及併發衝突；未知狀態安全拒絕並保留資料。
+- Codex Sol 高施工；先重現兩項，新增永久回歸，保留原 23 項及既有設定／匯入 3 項，Linux／Windows 沙盒 CI，提交固定 SHA、差異、證據與限制。Work Sol 高獨立複驗後另決議。只改 PersonalStore 沙盒、必要 QA／CI 及契約文件，禁止接正式主程式、更新器、改 RC7/8、B03 或發布通道。B02.1／B02.2 實機主線照舊。
+
+## B02.4 F04–F05 修復｜REVIEW
+
+- develop 基準 `9006544034c0626d4982545eaed925a18fce63df`，沿用 [PR #24](https://github.com/Jimmy0916-LAI/chip-screener/pull/24)。F04–F05 修復與測試提交 `8e5c27fed4e682f15a6ce136a5ad9fb2c8ac9ee1`。原 FAIL 與 F01–F03 複驗證據保留。
+- F04 修復前以外來 ID 與同 ID schema 42 各重現備份內容被覆寫。現行備份更新先驗格式、schema、日誌、完整性及資料根所有權，再以已驗暫存原子提交。測試核對拒絕、中斷及拒寫前後 SHA 和原紀錄。
+- F05 修復前重現自建空 `.pending` 導致原核准 SHA 不可重試。修復後先記錄核准遷移意圖，再建立其專屬暫存；13 處程序退出邊界、重複中斷、來源變更及未知暫存均有測試。原資料各檔 SHA 一致。
+- Linux 開發端保留 23 項並新增 5 項，28/28；既有設定及手動匯入 3/3。固定候選的 Linux／Windows 沙盒 CI 及限制見 PR。正式整合仍 BLOCKED。
+
+## B02.4 原獨立驗收｜FAIL（歷史固定候選）；正式整合 BLOCKED
 
 - 基準 `73688351b1b3e11c6d5a07ef3a8844b3e1e57a33`、固定失敗候選 `d1d7b1de09b9d3bf70002b83ac4733fa2262a574`、[PR #24](https://github.com/Jimmy0916-LAI/chip-screener/pull/24)。2026-11-29 獨立驗收回報，執行長核對遠端候選一致；PR 未合併，禁止合併失敗候選。保留已驗子項及原始候選，原 PR 繼續最小修復。
 - P0（B02.4-F01）：restore_database() 將不同 application_id、schema 42 且 integrity_check 通過的現行 SQLite 判為損壞，以 schema 1 備份覆寫，測試資料表及紀錄消失。修復前重現；區分損壞、不相容、無法判定及缺檔，對不相容／未知／拒讀一律 fail closed；現行資料及附屬檔不得變更。驗不同 application_id、同 ID 較新 schema、未知 ID、讀取錯誤及正常受控還原。真正損壞時的合法恢復仍須保留原始故障資料及一致性證據，禁止靜默丟失。
@@ -73,12 +101,6 @@ B01、B06.0 已通過。接續 B02.1 原 Windows 11 TLS 實機確認，再 B02.2
 - P1（B02.4-F03）：活躍 WAL/SHM 已拒絕，但 checkpoint 後無附屬檔的 WAL 資料庫仍被接受，違反 rollback journal 契約。以不改變來源的方式檢查實際 journal_mode 或等效檔案狀態；檢查、備份、還原、重開均拒絕不支援的模式，不得為了驗證偷偷改寫來源或強制 checkpoint；若未來支援 WAL 需另訂遷移契約。本案例未觀察到資料遺失。
 - 已通過：9 檔差異限沙盒、QA、獨立 CI、文件與排除規則；Linux 原 16/16、既有 renderer 3/3；Windows Server 2025 D: 15 PASS/1 POSIX SKIP（[模組 CI](https://github.com/Jimmy0916-LAI/chip-screener/actions/runs/46249413662)），原成品 [CI](https://github.com/Jimmy0916-LAI/chip-screener/actions/runs/46249413619) 通過。固定安裝根、拒寫不外存、symlink/junction/硬連結及名稱拒絕、已知憑證欄位隔離、64 MiB 實寫替身 SHA/身分/mtime 保留與同磁碟搬移均有獨立證據；不將此等同正式接入。
 - 正式整合仍 BLOCKED：renderer/providers、真實舊版遷移、Win11 ACL、跨實體磁碟、自由文字及憑證服務/DPAPI 重新授權、正式更新成功與回退。修復限 F01–03，新增獨立回歸、重跑原 16 項及受影響既有測試、Linux/Windows 沙盒 CI，交新固定候選獨立複驗；不接正式主程式或更新器，不改 RC7/8、B03.0 或發布通道。B02.1 實機主線不變。
-
-## B02.4 F01–F03 修復｜REVIEW
-
-- 依 develop `e79661f7b2c5b5b1e99737466816b2706a820ae6` 續作 [PR #24](https://github.com/Jimmy0916-LAI/chip-screener/pull/24)。先在失敗候選重現三項，修復與永久測試提交 `5595e0b46d278023a32e11c5a33970f51330fac3`。
-- F01 拒絕不相容、未知或無法驗證的現行資料，損壞還原先保存原檔與可確認非作用中的日誌及 SHA-256。F02 驗原核准指紋及暫存位元組後承接中斷點。F03 唯讀查 SQLite 檔頭，拒絕無附屬檔的 WAL。
-- 開發端 Linux 原 16 項及新增 7 項均通過，受影響的既有 renderer 回歸 3 項通過。兩平台 CI 與固定候選結果見 PR。本次僅交付沙盒複驗，正式整合仍 BLOCKED。
 
 ## 未完成及證據
 
