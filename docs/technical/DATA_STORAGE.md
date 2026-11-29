@@ -75,6 +75,7 @@ DuckDB 的 memory_limit 並非全程序 RSS 硬上限。限制 threads、memory_
 resources/personal_data/
   store/
     manifest.json
+    backup-owner.json           # 首次建立 SQLite 備份時產生
     settings/
     strategies/config.json
     personal.sqlite
@@ -84,16 +85,17 @@ resources/personal_data/
   broker-history/
 ```
 
-- `initialize`／`check` 驗 manifest、SQLite 格式及完整性和 JSON 文件。起始遷移在同一根的 `.pending/` 完成驗證後原子改名為 `store/`。若在 manifest 原子替換前中斷，只有唯一暫存檔與同一核准來源的 manifest 位元組完全相符時才接續替換。已有 manifest 的暫存須再次核對指紋與預期文件。未知暫存、資料目錄連結、junction、管理檔硬連結及未知版本會拒絕。安裝路徑不可寫會回傳錯誤。
+- `initialize`／`check` 驗 manifest、SQLite 格式及完整性和 JSON 文件。遷移以獨占鎖及原子獨占建立的意圖檔 `.migration-<交易ID>-<核准SHA>` 認領同 ID 的 `.pending-<交易ID>/`。先記錄意圖再建目錄，使本次建立的空暫存也可續跑。逐檔驗核准內容，未完成檔只接受對應內容的精確位元組前綴。SQLite 先在記憶體組成並驗證，再暫存為完整檔案，避免留下無法判定的 SQLite 日誌。完成後原子改名為 `store/`，再清理意圖檔。來源改變、未知暫存、資料目錄連結、junction、管理檔硬連結及未知版本會拒絕。無意圖的舊暫存須具可核對的已提交或完整待替換 manifest 及內容。安裝路徑不可寫會回傳錯誤。
 - `read_document`／`write_document`／`restore_document` 管理設定、策略及受控 ID 的 JSON 匯入／研究文件。缺文件回傳空值，損壞需明確復原。文件封套以種類、版本、SHA-256 驗證，更新前保有上一個有效 `.bak`。已套用、草稿及具名策略共用單一交易單位。寫入採同目錄暫存、flush/fsync 及原子替換。
 - `read_watchlist`／`write_watchlist`、`read_paper`／`write_paper` 用標準 SQLite 交易、外鍵與獨占操作鎖維持一致性。每個呼叫結束即關閉連線，採 rollback journal。備份使用 SQLite Backup API，驗證後才替換備份或還原核心 DB。寫入單位為完整收藏夾或完整模擬交易集合。接入端應保留既有的讀改寫鎖。主機 I/O 回報不明時須重新開啟查核結果。
 - SQLite 開檔前唯讀檢查檔頭的日誌模式版本，WAL 即使 checkpoint 後沒有附屬檔也會拒絕。還原前驗證目前資料的格式、application ID、schema 及完整性。明確缺檔可由驗證過的備份補回。拒讀、未知或不相容格式、狀態不明的日誌都須停止。確認相容資料庫確實損壞時，先保全原始位元組及可確認為非作用中的 rollback journal，逐檔核對 SHA-256 並記入 `backups/recovery-*/manifest.json`，再替換現行資料庫。
+- 既有備份也須唯讀驗格式、application ID、完整 schema、日誌及完整性，另比對 `backup-owner.json` 與備份 SQLite 內的資料根識別。只在完整備份已驗證及同步、既有目的地仍相符時原子替換。中斷、拒寫或所有權不明時保留舊檔。舊沙盒無識別備份保留供人工釐清；移動整個資料根時一併移動識別。還原僅採用驗證屬於該根的備份，並在暫存中移除備份專屬識別後才發布核心資料庫。
 - 備份與還原以各 SQLite／JSON 儲存單位為界。搬移整個資料根前須關閉舊版、新版、服務與排程。相容範圍為 schema 1，未知格式拒讀或拒絕覆寫。程式槽位切換共用相容資料根。若未來變更 schema，升級前應為所有受影響的檔案建立一致備份，再實作可逆遷移。沙盒只備份指定核心檔位，`broker-history/` 保留原位。
 - 模組未提供金鑰寫入、匯入或匯出入口，並拒絕已知憑證欄位。舊 AI DPAPI 密文及舊版可能存在的明文秘密皆跳過。接入端須使用獨立的 Windows 帳戶保護或系統憑證服務並在需要時重新授權。呼叫端須把憑證與一般自由文字隔離。一般資料根、驗收資料與憑證不得進產品封裝及 Git。
 
 ### 最小重現與接入
 
-在 checkout 根目錄執行。保留原 16 項沙盒測試，並擴充 F01–F03 回歸。涵蓋中文與空格、實際拒寫、跨程序鎖、SQLite／JSON 寫入中斷、遷移中斷、版本拒絕、搬移及模擬程式槽位回退。64 MiB 分點替身搬移後檔案身分、大小與時間一致，資料庫備份與回退皆未複製它。可加 `-k test_f0` 只執行缺陷案例。
+在 checkout 根目錄執行。保留原 23 項沙盒測試，並擴充 F04–F05 回歸。涵蓋中文與空格、實際拒寫、跨程序鎖、SQLite／JSON 寫入中斷、遷移中斷、版本拒絕、搬移及模擬程式槽位回退。64 MiB 分點替身搬移後檔案身分、大小與時間一致，資料庫備份與回退皆未複製它。可加 `-k test_f0` 只執行缺陷案例。續跑遇 SQLite 暫存與目前 runtime 產生的映像不同時會保留暫存並拒絕，應保留原核准資料及相同 runtime。程序中斷結果尚未涵蓋實機斷電、非合作寫入者或任意第三方檔案系統行為。
 
 ```sh
 python -B -m unittest discover -s desktop/qa -p personal_data_test.py -v

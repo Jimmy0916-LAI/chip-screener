@@ -8,6 +8,7 @@ import re
 import shutil
 import sqlite3
 import tempfile
+import uuid
 
 from . import legacy
 from . import validation as v
@@ -35,6 +36,8 @@ EXPECTED_SCHEMA = {
     ("table", statement.split()[2], " ".join(statement.split()))
     for statement in SCHEMA.split(";") if statement.strip()
 }
+BACKUP_SCHEMA = "CREATE TABLE backup_owner (id INTEGER PRIMARY KEY CHECK (id=1), owner TEXT NOT NULL)"
+BACKUP_TABLE = ("table", "backup_owner", BACKUP_SCHEMA)
 EMPTY_WATCHLIST = {"version": 1, "autoEnabled": True, "folders": [
     {"id": "wl_default", "name": "我的自選股", "items": []},
 ], "autoStocks": []}
@@ -84,7 +87,7 @@ def watch_read(db):
 def paper_write(db, value):
     db.execute("DELETE FROM paper_slots")
     db.execute("INSERT OR REPLACE INTO paper_index VALUES (1, ?)", (as_text(value["index"]),))
-    for slot_id, slot in value["slots"].items():
+    for slot_id, slot in sorted(value["slots"].items()):
         db.execute("INSERT INTO paper_slots VALUES (?, ?)",
                    (slot_id, as_text({key: item for key, item in slot.items() if key != "trades"})))
         db.executemany("INSERT INTO paper_trades VALUES (?, ?, ?, ?)", (
@@ -152,15 +155,18 @@ def database_header(path, *, allow_empty=False):
     return header
 
 
-def verify_db(db, *, full=False):
+def verify_db(db, *, full=False, backup_owner=None):
     if db.execute("PRAGMA application_id").fetchone() != (APP_ID,):
         raise v.CompatibilityError("incorrect SQLite application ID")
     v.version(db.execute("PRAGMA user_version").fetchone()[0])
     catalog = {(kind, name, " ".join((ddl or "").split())) for kind, name, ddl in db.execute(
         "SELECT type, name, sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%'"
     )}
-    if catalog != EXPECTED_SCHEMA:
+    schema = EXPECTED_SCHEMA if backup_owner is None else EXPECTED_SCHEMA | {BACKUP_TABLE}
+    if catalog != schema:
         raise v.CompatibilityError("unexpected SQLite schema")
+    if backup_owner is not None and db.execute("SELECT id, owner FROM backup_owner").fetchall() != [(1, backup_owner)]:
+        raise DatabaseUncertain("backup belongs to a different personal store")
     if full:
         if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
             raise DatabaseDamage("SQLite integrity check found physical damage")
@@ -223,97 +229,194 @@ class PersonalStore:
             data = legacy.inventory(self.resources, appdata, browser)
             preview = data.preview()
             fingerprint = preview.sha256 if preview else None
+            intent, stage, approved = self._migration_intent()
+            legacy_stage = self.root / ".pending"
+            allowed = {".lock", "store", "backups", "broker-history", legacy_stage.name}
+            if intent is not None:
+                allowed.update((intent.name, stage.name))
+            if any(child.name not in allowed for child in self.root.iterdir()):
+                raise v.ConflictError("personal data root contains an unrecognized layout")
             if v.checked_path(self._store, directory=True):
                 manifest = self._manifest()
                 if fingerprint is not None and manifest["legacy_sha256"] != fingerprint:
                     raise v.ConflictError("portable and legacy data both exist and differ")
+                if v.checked_path(legacy_stage, directory=True) or (
+                    intent is not None and (v.checked_path(stage, directory=True) or approved != manifest["legacy_sha256"])
+                ):
+                    raise v.ConflictError("undetermined migration leftovers beside the published store")
                 self._check()
+                if intent is not None:
+                    self._finish_migration(intent)
                 self._clean_stages()
                 return "already_migrated" if fingerprint is not None else "existing"
-            if fingerprint != expected_sha256:
+            if fingerprint != expected_sha256 or (intent is not None and fingerprint != approved):
                 raise v.ConflictError("legacy data needs an unchanged, approved migration preview")
-            if any(child.name not in {".lock", ".pending", "broker-history", "backups"}
-                   for child in self.root.iterdir()):
-                raise v.ConflictError("personal data root contains an unrecognized layout")
             backups = self.root / "backups"
             if v.checked_path(backups, directory=True) and any(backups.iterdir()):
                 raise v.ConflictError("backup exists without a published personal store")
-            self._publish(data, fingerprint)
+
+            expected = self._migration_files(data, fingerprint)
+            if v.checked_path(legacy_stage, directory=True):
+                self._verify_legacy_stage(legacy_stage, expected, data)
+                if stage is not None and v.checked_path(stage, directory=True):
+                    raise v.ConflictError("multiple migration staging directories")
+            else:
+                legacy_stage = None
+            if intent is None:
+                intent, stage = self._begin_migration(fingerprint)
+            if legacy_stage is not None:
+                os.rename(legacy_stage, stage)
+                v.sync_directory(self.root)
+            self._publish(stage, expected, data)
+            self._finish_migration(intent)
             return "migrated" if fingerprint is not None else "created"
 
-    def _publish(self, data, fingerprint):
-        stage = self.root / ".pending"
-        marker = stage / "manifest.json"
-        expected = v.pack("manifest", {"legacy_sha256": fingerprint})
-        interrupted_manifest = None
-        if v.checked_path(stage, directory=True):
-            self._check_pending(stage)
-            files = list(stage.iterdir())
-            if v.checked_path(marker):
-                if not self._matches_bytes(marker, expected):
-                    raise v.ConflictError("pending migration needs its original approved sources")
-                self._check_pending_documents(stage, data.documents)
-                database = stage / "personal.sqlite"
-                if v.checked_path(database.with_suffix(".sqlite-journal")):
-                    raise v.ConflictError("pending database has an unverified rollback journal")
-                if v.checked_path(database):
-                    self._verify_migrated_database(database, data)
-                shutil.rmtree(stage)
-            elif (len(files) == 1 and re.fullmatch(r"\.write-[a-z0-9_]{8}", files[0].name)
-                  and self._matches_bytes(files[0], expected)):
-                interrupted_manifest = files[0]
-            else:
-                raise v.ConflictError("pending migration needs its original approved sources")
-        if interrupted_manifest is None:
-            stage.mkdir(mode=0o700)
-        else:
-            v.replace_file(interrupted_manifest, marker)
+    def _migration_intent(self):
+        claims = list(self.root.glob(".migration-*"))
+        if not claims:
+            return None, None, None
+        if len(claims) != 1:
+            raise v.ConflictError("multiple migration intents")
+        intent = claims[0]
+        match = re.fullmatch(r"\.migration-([0-9a-f]{32})-(fresh|[0-9a-f]{64})", intent.name)
+        v.checked_path(intent)
+        if not match or intent.stat().st_size:
+            raise v.ConflictError("unidentified migration intent")
+        token, fingerprint = match.groups()
+        return intent, self.root / f".pending-{token}", None if fingerprint == "fresh" else fingerprint
+
+    def _begin_migration(self, fingerprint):
+        # The exclusive creation itself publishes the entire intent. There is
+        # no partial intent payload to infer after a crash.
+        token = uuid.uuid4().hex
+        intent = self.root / f".migration-{token}-{fingerprint or 'fresh'}"
+        fd = os.open(intent, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         try:
-            if interrupted_manifest is None:
-                v.atomic_bytes(marker, expected)
-            for section in CORE_DIRS:
-                (stage / section).mkdir(mode=0o700)
-            for section, documents in data.documents.items():
-                for name, value in documents.items():
-                    path = self._document_path(stage, section, name)
-                    validate_document(section, name, value)
-                    v.atomic_bytes(path, v.pack(f"{section}/{name}", value))
-            with connection(stage / "personal.sqlite", create=True) as db, db:
-                db.executescript(SCHEMA)
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        v.sync_directory(self.root)
+        return intent, self.root / f".pending-{token}"
+
+    @staticmethod
+    def _finish_migration(intent):
+        intent.unlink()
+        v.sync_directory(intent.parent)
+
+    def _migration_files(self, data, fingerprint):
+        files = {Path("manifest.json"): v.pack("manifest", {"legacy_sha256": fingerprint})}
+        for section, documents in data.documents.items():
+            for name, value in documents.items():
+                path = self._document_path(Path(), section, name)
+                validate_document(section, name, value)
+                files[path] = v.pack(f"{section}/{name}", value)
+        # Build and commit in memory before writing the single staged SQLite
+        # image so an interrupted migration cannot leave an ambiguous journal.
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.execute("PRAGMA page_size=4096")
+            db.execute("PRAGMA foreign_keys=ON")
+            db.executescript(SCHEMA)
+            with db:
                 db.execute(f"PRAGMA application_id={APP_ID}")
                 db.execute(f"PRAGMA user_version={v.VERSION}")
-                watch_write(db, data.watchlist if data.watchlist is not None else EMPTY_WATCHLIST)
-                paper_write(db, data.paper if data.paper is not None else EMPTY_PAPER)
-            self._verify_migrated_database(stage / "personal.sqlite", data)
-            self._check_documents(stage)
-            for name in CORE_DIRS:
-                v.sync_directory(stage / name)
-            for name in ("backups", "broker-history"):
-                v.checked_directory(self.root / name, create=True)
-            os.rename(stage, self._store)
-            v.sync_directory(self.root)
-        finally:
-            if stage.exists():
-                self._check_pending(stage)
-                shutil.rmtree(stage)
+                watch_write(db, data.watchlist or EMPTY_WATCHLIST)
+                paper_write(db, data.paper or EMPTY_PAPER)
+            verify_db(db, full=True)
+            files[Path("personal.sqlite")] = db.serialize()
+        return files
 
     @staticmethod
-    def _check_pending(stage):
-        for child in stage.iterdir():
-            if child.name in CORE_DIRS:
-                v.checked_directory(child)
-                for file in child.iterdir():
-                    if not (file.name.startswith(".write-") or re.fullmatch(r"[A-Za-z0-9_-]{1,64}\.json", file.name)):
-                        raise v.IntegrityError("unexpected file in migration staging")
-                    v.checked_path(file)
-            elif child.name in ("personal.sqlite", "personal.sqlite-journal", "manifest.json") or child.name.startswith(".write-"):
-                v.checked_path(child)
+    def _draft_name(path):
+        return path.with_name(".write-" + path.name)
+
+    def _verify_stage(self, stage, expected, data, *, allow_old_draft=False, allow_partial=True):
+        directories = {Path(name) for name in CORE_DIRS}
+        drafts = {self._draft_name(path): content for path, content in expected.items()}
+        old_draft = None
+        entries = list(stage.iterdir())
+        if v.checked_path(stage / "manifest.json"):
+            has_manifest = True
+        else:
+            has_manifest = False
+            if len(entries) > 1:
+                raise v.ConflictError("multiple staging entries before the manifest")
+        for directory in entries.copy():
+            if directory.relative_to(stage) in directories:
+                v.checked_directory(directory)
+                entries.extend(directory.iterdir())
+        for path in entries:
+            relative = path.relative_to(stage)
+            if relative in directories:
+                if not has_manifest:
+                    raise v.ConflictError("staging documents precede the manifest")
+                continue
+            v.checked_path(path)
+            if relative in expected:
+                if not has_manifest:
+                    raise v.ConflictError("staging documents precede the manifest")
+                if relative == Path("personal.sqlite"):
+                    self._verify_migrated_database(path, data)
+                elif self._stage_prefix(path, expected[relative]) != len(expected[relative]):
+                    raise v.ConflictError("published staging file is incomplete")
+            elif relative in drafts and allow_partial:
+                name = relative.with_name(relative.name.removeprefix(".write-"))
+                if not has_manifest and name != Path("manifest.json"):
+                    raise v.ConflictError("staging documents precede the manifest")
+                if v.checked_path(stage / name):
+                    raise v.ConflictError("duplicate staged file")
+                self._stage_prefix(path, drafts[relative])
+            elif (allow_old_draft and len(entries) == 1 and
+                  re.fullmatch(r"\.write-[a-z0-9_]{8}", str(relative)) and
+                  self._stage_prefix(path, expected[Path("manifest.json")]) == len(expected[Path("manifest.json")])):
+                old_draft = path
             else:
-                raise v.IntegrityError("unexpected path in migration staging")
+                raise v.ConflictError("unidentified staging file")
+        return old_draft
+
+    def _verify_legacy_stage(self, stage, expected, data):
+        old_draft = self._verify_stage(stage, expected, data, allow_old_draft=True, allow_partial=False)
+        if old_draft is None and not v.checked_path(stage / "manifest.json"):
+            raise v.ConflictError("legacy staging has no verified manifest")
 
     @staticmethod
-    def _matches_bytes(path, expected):
-        return path.stat().st_size == len(expected) and path.read_bytes() == expected
+    def _stage_prefix(path, expected):
+        length = path.stat().st_size
+        if length > len(expected) or path.read_bytes() != expected[:length]:
+            raise v.ConflictError("staging bytes differ from the approved source")
+        return length
+
+    def _write_migration_file(self, path, expected):
+        if v.checked_path(path):
+            return  # All existing staged files were validated before any writes.
+        draft = self._draft_name(path)
+        exists = v.checked_path(draft)
+        offset = self._stage_prefix(draft, expected) if exists else 0
+        with draft.open("ab" if exists else "xb") as output:
+            output.write(expected[offset:])
+            output.flush()
+            os.fsync(output.fileno())
+        v.replace_file(draft, path)
+
+    def _publish(self, stage, expected, data):
+        v.checked_directory(stage, create=True)
+        v.sync_directory(self.root)
+        old_draft = self._verify_stage(stage, expected, data, allow_old_draft=True)
+        if old_draft is not None:
+            v.replace_file(old_draft, stage / "manifest.json")
+        self._write_migration_file(stage / "manifest.json", expected[Path("manifest.json")])
+        for section in CORE_DIRS:
+            v.checked_directory(stage / section, create=True)
+        for relative, content in expected.items():
+            if relative != Path("manifest.json"):
+                self._write_migration_file(stage / relative, content)
+        self._verify_migrated_database(stage / "personal.sqlite", data)
+        self._check_documents(stage)
+        for directory in [*(stage / section for section in CORE_DIRS), stage]:
+            v.sync_directory(directory)
+        for name in ("backups", "broker-history"):
+            v.checked_directory(self.root / name, create=True)
+        os.rename(stage, self._store)
+        v.sync_directory(self.root)
 
     @staticmethod
     def _verify_migrated_database(path, data):
@@ -321,20 +424,6 @@ class PersonalStore:
             verify_db(db, full=True)
             if watch_read(db) != (data.watchlist or EMPTY_WATCHLIST) or paper_read(db) != (data.paper or EMPTY_PAPER):
                 raise v.ConflictError("pending SQLite records differ from the approved source")
-
-    def _check_pending_documents(self, stage, documents):
-        if any(path.name.startswith(".write-") for path in stage.iterdir()):
-            raise v.ConflictError("unidentified pending manifest file")
-        for section in CORE_DIRS:
-            directory = stage / section
-            if not v.checked_path(directory, directory=True):
-                continue
-            expected = {f"{name}.json": v.pack(f"{section}/{name}", value)
-                        for name, value in documents.get(section, {}).items()}
-            for path in directory.iterdir():
-                candidates = expected.values() if path.name.startswith(".write-") else (expected.get(path.name),)
-                if not any(data is not None and self._matches_bytes(path, data) for data in candidates):
-                    raise v.ConflictError("unidentified pending personal document")
 
     def _manifest(self):
         data = v.unpack(self._store / "manifest.json", "manifest")
@@ -360,13 +449,8 @@ class PersonalStore:
         self._check_documents(self._store)
 
     def _clean_stages(self):
-        targets = (self._store / "personal.sqlite", self.root / "backups" / "personal.sqlite")
         for directory in (self._store / name for name in CORE_DIRS):
             for path in directory.glob(".write-*"):
-                v.checked_path(path)
-                path.unlink()
-        for target in targets:
-            for path in target.parent.glob(".db-*"):
                 v.checked_path(path)
                 path.unlink()
 
@@ -454,19 +538,47 @@ class PersonalStore:
     def backup_database(self):
         with self._operation():
             target = self.root / "backups" / "personal.sqlite"
-            database_header(target)
-            if v.checked_path(target.with_suffix(".sqlite-journal")):
+            journal = target.with_suffix(".sqlite-journal")
+            if v.checked_path(journal):
                 raise DatabaseUncertain("backup destination has a rollback journal")
-            with self._stage_database(self._database, target) as stage:
+            before = self._file_identity(target)
+            source_journal = self._database.with_suffix(".sqlite-journal")
+            source_status = self._database_status(self._database, source_journal if v.checked_path(source_journal) else None)
+            if source_status != "compatible":
+                raise DatabaseUncertain("backup source is missing or damaged")
+            owner = self._backup_owner(create=before is None)
+            self._verify_backup_destination(target, before, owner)
+            with self._stage_database(self._database, target, target_owner=owner) as stage:
+                self._verify_backup_destination(target, before, owner)
                 v.replace_file(stage, target)
+
+    @staticmethod
+    def _file_identity(path):
+        if not v.checked_path(path):
+            return None
+        info = path.stat()
+        return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+    def _verify_backup_destination(self, target, identity, owner):
+        if v.checked_path(target.with_suffix(".sqlite-journal")):
+            raise DatabaseUncertain("backup destination has a rollback journal")
+        status = self._database_status(target, None, backup_owner=owner)
+        if status == "damaged":
+            raise DatabaseDamage("damaged backup destination must be preserved")
+        if self._file_identity(target) != identity:
+            raise DatabaseUncertain("backup destination changed before publication")
 
     def restore_database(self):
         with self._operation():
             target = self._database
             journal = target.with_suffix(".sqlite-journal")
             has_journal = v.checked_path(journal)
-            status = self._restore_status(target, journal if has_journal else None)
-            with self._stage_database(self.root / "backups" / "personal.sqlite", target) as stage:
+            status = self._database_status(target, journal if has_journal else None)
+            owner = self._backup_owner()
+            backup = self.root / "backups" / "personal.sqlite"
+            if v.checked_path(backup.with_suffix(".sqlite-journal")):
+                raise DatabaseUncertain("backup has a rollback journal")
+            with self._stage_database(backup, target, source_owner=owner) as stage:
                 if status == "damaged" or has_journal:
                     self._preserve_database([target, journal] if has_journal else [target], status)
                 v.replace_file(stage, target)
@@ -476,8 +588,19 @@ class PersonalStore:
                     journal.unlink()
                     v.sync_directory(target.parent)
 
+    def _backup_owner(self, *, create=False):
+        marker = self._store / "backup-owner.json"
+        if not v.checked_path(marker):
+            if not create:
+                raise DatabaseUncertain("backup has no verified personal store owner")
+            v.atomic_bytes(marker, v.pack("backup-owner", uuid.uuid4().hex))
+        owner = v.unpack(marker, "backup-owner")
+        if not isinstance(owner, str) or not re.fullmatch(r"[0-9a-f]{32}", owner):
+            raise DatabaseUncertain("invalid backup owner marker")
+        return owner
+
     @staticmethod
-    def _restore_status(target, journal):
+    def _database_status(target, journal, *, backup_owner=None):
         header = database_header(target)
         if header is None:
             if journal is not None:
@@ -493,14 +616,14 @@ class PersonalStore:
                     raise DatabaseUncertain("rollback journal state cannot be established without recovery")
         try:
             with connection(target, read_only=True) as db:
-                verify_db(db, full=True)
+                verify_db(db, full=True, backup_owner=backup_owner)
         except DatabaseDamage:
             return "damaged"
         except sqlite3.DatabaseError as error:
             code = getattr(error, "sqlite_errorcode", None)
             if code is not None and (code & 0xff) == sqlite3.SQLITE_CORRUPT:
                 return "damaged"
-            raise DatabaseUncertain("SQLite restore target could not be verified read-only") from error
+            raise DatabaseUncertain("SQLite destination could not be verified read-only") from error
         return "compatible"
 
     def _preserve_database(self, sources, status):
@@ -523,16 +646,22 @@ class PersonalStore:
 
     @staticmethod
     @contextmanager
-    def _stage_database(source, target):
+    def _stage_database(source, target, *, source_owner=None, target_owner=None):
         v.checked_path(target)
         fd, name = tempfile.mkstemp(prefix=".db-", suffix=".sqlite", dir=target.parent)
         os.close(fd)
         stage = Path(name)
         try:
             with connection(source, read_only=True) as original, connection(stage, create=True) as fresh:
-                verify_db(original, full=True)
+                verify_db(original, full=True, backup_owner=source_owner)
                 original.backup(fresh)
-                verify_db(fresh, full=True)
+                with fresh:
+                    if source_owner is not None:
+                        fresh.execute("DROP TABLE backup_owner")
+                    if target_owner is not None:
+                        fresh.execute(BACKUP_SCHEMA)
+                        fresh.execute("INSERT INTO backup_owner VALUES (1, ?)", (target_owner,))
+                verify_db(fresh, full=True, backup_owner=target_owner)
             with stage.open("rb+") as output:
                 os.fsync(output.fileno())
             yield stage

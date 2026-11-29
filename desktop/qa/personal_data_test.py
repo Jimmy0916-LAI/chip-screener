@@ -215,13 +215,13 @@ from desktop.sandbox.personal_data.store import PersonalStore
 os.rename = lambda *_: os._exit(77)
 PersonalStore(sys.argv[1]).initialize(appdata=sys.argv[2], expected_sha256=sys.argv[3])
 """, 77, self.appdata, preview.sha256)
-        self.assertTrue((self.store.root / ".pending").is_dir())
+        self.assertTrue(any(path.is_dir() for path in self.store.root.glob(".pending-*")))
         self.assertFalse(self.core.exists())
         self.assertEqual(before, files_under(self.appdata))
         with self.assertRaises(v.ConflictError):
             self.store.initialize()
         self.assertEqual(self.store.initialize(appdata=self.appdata, expected_sha256=preview.sha256), "migrated")
-        self.assertFalse((self.store.root / ".pending").exists())
+        self.assertFalse(list(self.store.root.glob(".pending-*")))
         self.assertEqual(self.store.read_paper(), PAPER)
         self.assertEqual(before, files_under(self.appdata))
 
@@ -369,13 +369,13 @@ import os, sys
 from desktop.sandbox.personal_data import store, validation
 original = validation.replace_file
 def interrupt(source, target):
-    if target.parent.name == ".pending" and target.name == "manifest.json":
+    if target.parent.name.startswith(".pending-") and target.name == "manifest.json":
         os._exit(81)
     return original(source, target)
 validation.replace_file = interrupt
 store.PersonalStore(sys.argv[1]).initialize(appdata=sys.argv[2], expected_sha256=sys.argv[3])
 """, 81, self.appdata, preview.sha256)
-        pending = self.store.root / ".pending"
+        pending, = self.store.root.glob(".pending-*")
         self.assertFalse((pending / "manifest.json").exists())
         self.assertEqual(len(list(pending.glob(".write-*"))), 1)
         self.assertEqual(before, files_under(self.appdata))
@@ -462,6 +462,277 @@ store.PersonalStore(sys.argv[1]).initialize(appdata=sys.argv[2], expected_sha256
                 operation()
             self.assertEqual(files_under(self.store.root), before)
         self.assertTrue(path.exists())
+
+    def test_f04_foreign_and_newer_backup_destinations_preserve_records(self):
+        self.store.initialize()
+        self.store.backup_database()
+        path = self.store.root / "backups/personal.sqlite"
+        valid = path.read_bytes()
+        for application_id in (8712, store.APP_ID):
+            with self.subTest(application_id=application_id):
+                path.write_bytes(valid)
+                with store.connection(path) as db, db:
+                    db.execute(f"PRAGMA application_id={application_id}")
+                    db.execute("PRAGMA user_version=42")
+                    db.execute("CREATE TABLE preserved (memo TEXT)")
+                    db.execute("INSERT INTO preserved VALUES ('個人紀錄')")
+                    self.assertEqual(db.execute("PRAGMA integrity_check").fetchone(), ("ok",))
+                before = files_under(self.store.root)
+                with self.assertRaises(v.CompatibilityError):
+                    self.store.backup_database()
+                self.assertEqual(files_under(self.store.root), before)
+                with store.connection(path, read_only=True) as db:
+                    self.assertEqual(db.execute("SELECT memo FROM preserved").fetchall(), [("個人紀錄",)])
+                    self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (42,))
+
+    def test_f04_unknown_corrupt_unowned_and_unreadable_backups_are_preserved(self):
+        self.store.initialize()
+        self.store.backup_database()
+        path = self.store.root / "backups/personal.sqlite"
+        valid = path.read_bytes()
+        damaged = bytearray(valid)
+        damaged[100] = 0xFF
+        for label, content, error in (
+            ("unknown", b"personal notes", v.CompatibilityError),
+            ("corrupt", damaged, store.DatabaseDamage),
+            ("older unowned", (self.core / "personal.sqlite").read_bytes(), v.CompatibilityError),
+        ):
+            with self.subTest(label=label):
+                path.write_bytes(content)
+                before = files_under(self.store.root)
+                with self.assertRaises(error):
+                    self.store.backup_database()
+                self.assertEqual(files_under(self.store.root), before)
+        path.write_bytes(valid)
+        journal = path.with_suffix(".sqlite-journal")
+        journal.write_bytes(b"unidentified rollback journal")
+        before = files_under(self.store.root)
+        for operation in (self.store.backup_database, self.store.restore_database):
+            with self.assertRaises(store.DatabaseUncertain):
+                operation()
+            self.assertEqual(files_under(self.store.root), before)
+        journal.unlink()
+        original = Path.open
+
+        def deny(file, *args, **kwargs):
+            if file == path:
+                raise PermissionError("fixture backup read denied")
+            return original(file, *args, **kwargs)
+
+        before = files_under(self.store.root)
+        with patch.object(Path, "open", deny), self.assertRaises(PermissionError):
+            self.store.backup_database()
+        self.assertEqual(files_under(self.store.root), before)
+
+        another = self.work / "不同 個人資料根"
+        another.mkdir()
+        other = store.PersonalStore(another)
+        other.initialize()
+        other.write_watchlist(WATCH)
+        other.backup_database()
+        path.write_bytes((other.root / "backups/personal.sqlite").read_bytes())
+        before = files_under(self.store.root)
+        for operation in (self.store.backup_database, self.store.restore_database):
+            with self.assertRaises(store.DatabaseUncertain):
+                operation()
+            self.assertEqual(files_under(self.store.root), before)
+
+    def test_f04_backup_replacement_is_atomic_after_denial_and_process_exit(self):
+        self.store.initialize()
+        self.store.backup_database()
+        backup = self.store.root / "backups/personal.sqlite"
+        original_sha = v.digest(backup.read_bytes())
+        self.store.write_watchlist(WATCH)
+        original_replace = v.replace_file
+
+        def deny(stage, target):
+            if target == backup:
+                raise PermissionError("fixture write denied")
+            return original_replace(stage, target)
+
+        with patch.object(v, "replace_file", deny), self.assertRaises(PermissionError):
+            self.store.backup_database()
+        self.assertEqual(v.digest(backup.read_bytes()), original_sha)
+        self.child("""
+import os, sys
+from desktop.sandbox.personal_data import store, validation
+original = validation.replace_file
+def interrupt(source, target):
+    if target.parent.name == "backups" and target.name == "personal.sqlite":
+        os._exit(82)
+    return original(source, target)
+validation.replace_file = interrupt
+store.PersonalStore(sys.argv[1]).backup_database()
+""", 82)
+        self.assertEqual(v.digest(backup.read_bytes()), original_sha)
+        unknown_stage = backup.parent / ".db-user-data"
+        unknown_stage.write_bytes(b"preserve unrelated data")
+        self.assertEqual(self.store.initialize(), "existing")
+        self.store.backup_database()
+        self.assertNotEqual(v.digest(backup.read_bytes()), original_sha)
+        self.assertEqual(unknown_stage.read_bytes(), b"preserve unrelated data")
+        self.store.write_watchlist(store.EMPTY_WATCHLIST)
+        self.store.restore_database()
+        self.assertEqual(self.store.read_watchlist(), WATCH)
+        with store.connection(self.core / "personal.sqlite", read_only=True) as db:
+            self.assertIsNone(db.execute("SELECT name FROM sqlite_schema WHERE name='backup_owner'").fetchone())
+
+    def test_f05_migration_retries_at_each_persistent_boundary(self):
+        self.legacy_files()
+        before = files_under(self.appdata)
+        preview = self.store.preview_legacy(appdata=self.appdata)
+        phases = (
+            "before-intent", "after-intent", "empty-pending", "partial-manifest",
+            "before-manifest-replace", "after-manifest-replace", "partial-document",
+            "partial-sqlite", "before-sqlite-replace", "after-sqlite-replace",
+            "before-publish", "after-publish", "after-intent-cleanup",
+        )
+        program = """
+import os, sys
+from pathlib import Path
+from desktop.sandbox.personal_data import store, validation
+phase = sys.argv[4]
+target = store.PersonalStore(Path(sys.argv[1]) / phase)
+orig_open, orig_mkdir, orig_replace, orig_rename, orig_unlink = (
+    os.open, Path.mkdir, validation.replace_file, os.rename, Path.unlink
+)
+def interrupt_open(path, flags, *args, **kwargs):
+    claim = isinstance(path, (str, Path)) and Path(path).name.startswith(".migration-")
+    if claim and phase == "before-intent":
+        os._exit(83)
+    fd = orig_open(path, flags, *args, **kwargs)
+    if claim and phase == "after-intent":
+        os._exit(83)
+    return fd
+def interrupt_mkdir(path, *args, **kwargs):
+    result = orig_mkdir(path, *args, **kwargs)
+    if phase == "empty-pending" and path.name.startswith(".pending-"):
+        os._exit(83)
+    return result
+def interrupt_replace(source, target):
+    name = {"manifest.json": "manifest", "personal.sqlite": "sqlite"}.get(target.name)
+    if phase == f"before-{name}-replace":
+        os._exit(83)
+    result = orig_replace(source, target)
+    if phase == f"after-{name}-replace":
+        os._exit(83)
+    return result
+def interrupt_rename(source, target):
+    if Path(target).name == "store" and phase == "before-publish":
+        os._exit(83)
+    result = orig_rename(source, target)
+    if Path(target).name == "store" and phase == "after-publish":
+        os._exit(83)
+    return result
+def interrupt_unlink(path, *args, **kwargs):
+    result = orig_unlink(path, *args, **kwargs)
+    if phase == "after-intent-cleanup" and path.name.startswith(".migration-"):
+        os._exit(83)
+    return result
+original_write = target._write_migration_file
+def interrupt_write(path, expected):
+    name = {"manifest.json": "manifest", "personal.sqlite": "sqlite", "ai.json": "document"}.get(path.name)
+    if phase == f"partial-{name}":
+        draft = target._draft_name(path)
+        if not draft.exists():
+            with draft.open("xb") as output:
+                output.write(expected[:len(expected)//2])
+                output.flush()
+                os.fsync(output.fileno())
+        os._exit(83)
+    return original_write(path, expected)
+os.open, Path.mkdir, validation.replace_file, os.rename, Path.unlink = (
+    interrupt_open, interrupt_mkdir, interrupt_replace, interrupt_rename, interrupt_unlink
+)
+target._write_migration_file = interrupt_write
+target.initialize(appdata=sys.argv[2], expected_sha256=sys.argv[3])
+"""
+        for phase in phases:
+            with self.subTest(phase=phase):
+                install = self.install / phase
+                install.mkdir()
+                target = store.PersonalStore(install)
+                self.child(program, 83, self.appdata, preview.sha256, phase)
+                if phase == "empty-pending":
+                    pending, = target.root.glob(".pending-*")
+                    self.assertEqual(list(pending.iterdir()), [])
+                    self.assertEqual(len(list(target.root.glob(".migration-*"))), 1)
+                    self.assertFalse(target._store.exists())
+                if phase == "partial-sqlite":
+                    pending, = target.root.glob(".pending-*")
+                    staged = files_under(pending)
+                    self.child(program, 83, self.appdata, preview.sha256, phase)
+                    self.assertEqual(files_under(pending), staged)
+                self.assertEqual(files_under(self.appdata), before)
+                published = target._store.exists()
+                if not published:
+                    with self.assertRaises(v.ConflictError):
+                        target.initialize(appdata=self.appdata, expected_sha256="0" * 64)
+                state = target.initialize(appdata=self.appdata, expected_sha256=preview.sha256)
+                self.assertEqual(state, "already_migrated" if published else "migrated")
+                self.assertEqual(target.read_watchlist(), WATCH)
+                self.assertEqual(target.read_paper(), PAPER)
+                self.assertFalse(list(target.root.glob(".migration-*")))
+                self.assertFalse(list(target.root.glob(".pending-*")))
+                self.assertEqual(files_under(self.appdata), before)
+
+    def test_f05_unknown_empty_directory_conflicting_sources_and_foreign_stage_stop(self):
+        browser = {"chipscr_market_mode": "US"}
+        approved = self.store.preview_legacy(browser=browser).sha256
+        root = self.store.root
+        pending = root / ".pending"
+        pending.mkdir(parents=True)
+        with self.assertRaises(v.ConflictError):
+            self.store.initialize(browser=browser, expected_sha256=approved)
+        self.assertTrue(pending.is_dir())
+        pending.rmdir()
+        with store.locked(root / ".lock"):
+            self.child("""
+import sys
+from desktop.sandbox.personal_data import store, validation
+try:
+    store.PersonalStore(sys.argv[1]).initialize()
+except validation.ConflictError:
+    sys.exit(84)
+""", 84)
+        original_mkdir = Path.mkdir
+
+        def interrupt(path, *args, **kwargs):
+            result = original_mkdir(path, *args, **kwargs)
+            if path.name.startswith(".pending-"):
+                raise KeyboardInterrupt
+            return result
+
+        with patch.object(Path, "mkdir", interrupt), self.assertRaises(KeyboardInterrupt):
+            self.store.initialize(browser=browser, expected_sha256=approved)
+        owned, = root.glob(".pending-*")
+        changed = {"chipscr_market_mode": "TW"}
+        with self.assertRaises(v.ConflictError):
+            self.store.initialize(browser=changed, expected_sha256=self.store.preview_legacy(browser=changed).sha256)
+        self.assertEqual(list(owned.iterdir()), [])
+        foreign = root / (".pending-" + "3" * 32)
+        foreign.mkdir()
+        with self.assertRaises(v.ConflictError):
+            self.store.initialize(browser=browser, expected_sha256=approved)
+        self.assertTrue(foreign.is_dir())
+        foreign.rmdir()
+        unknown = owned / ".write-manifest.json"
+        unknown.write_bytes(b"unknown document")
+        with self.assertRaises(v.ConflictError):
+            self.store.initialize(browser=browser, expected_sha256=approved)
+        self.assertEqual(unknown.read_bytes(), b"unknown document")
+        unknown.unlink()
+        self.assertEqual(self.store.initialize(browser=browser, expected_sha256=approved), "migrated")
+        self.assertEqual(self.store.read_document("settings", "ui"), {"marketMode": "US"})
+
+        old_install = self.work / "舊暫存格式"
+        old_install.mkdir()
+        old = store.PersonalStore(old_install)
+        legacy_stage = old.root / ".pending"
+        legacy_stage.mkdir(parents=True)
+        (legacy_stage / ".write-abcdefgh").write_bytes(v.pack("manifest", {"legacy_sha256": approved}))
+        self.assertEqual(old.initialize(browser=browser, expected_sha256=approved), "migrated")
+        self.assertEqual(old.read_document("settings", "ui"), {"marketMode": "US"})
 
     def test_json_checksum_damage_and_previous_generation_recovery(self):
         self.store.initialize()
