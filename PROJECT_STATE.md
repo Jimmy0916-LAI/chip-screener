@@ -19,7 +19,7 @@
 | B02.2 | 更新 | RC7→RC8、固定入口、失敗回退 | TODO |
 | B02.3 | 三項交付與指引 | 完整 ZIP 根目錄僅 EXE、使用指引.html、resources；B02.4 後驗舊版遷移及更新回退 | TODO |
 | B02.4 | 可攜式個人資料 | resources/personal_data 單一權威位置、設定遷移、手動搬移與更新失敗零資料損失 | TODO |
-| B03.0 | 資料技術試點 | 真實合法代表樣本、壓縮／分片／查詢／RAM／封裝量測、遠端讀取模式與可恢復性 | TODO |
+| B03.0 | 資料技術試點 | 真實合法代表樣本、壓縮／分片／查詢／RAM／封裝量測、遠端讀取模式與可恢復性 | REVIEW |
 | B03.1 | 資料倉 | 真實索引及授權分片可讀 | BLOCKED |
 | B03.2 | 資料服務 | 按需讀取、RAM、錯誤與缺失處理 | TODO |
 | B04.1 | 集保 | 自 2026-04-30 歷史回補與固定案例對帳 | TODO |
@@ -55,6 +55,13 @@ B01、B06.0 已通過。接續 B02.1 原 Windows 11 TLS 實機確認，再 B02.2
 ## 當前任務｜B02.1（TLS 實機，REVIEW）
 
 - 先使用 PR #19 固定 RC7 候選，在原曾失敗的 Windows 11 網路執行 T01；成功後再執行 T02 RC7→RC8。不可把 Windows Server 證據當作實機結果。若失敗僅定位並修復該問題；不改公開通道。
+
+## B03.0 獨立施工｜REVIEW
+
+- 基準 develop `b0a0b154f48136c5dd9f3dfbfecc67e40531a13f`，沙盒與證據候選 `40ec2cfb197b76db8f9b16081cb8eedb36254eab`，PR 目標 develop。Linux 實測集保 278,103 列、上市櫃合計 30,395 列，完成往返、壓縮、索引、查詢、RSS、增量合併及合成復原。候選為市場／年月、Zstd 3、64 Ki 列與代號／日期排序。見 [資料儲存指引](docs/technical/DATA_STORAGE.md) 與 [固定量測證據](desktop/qa/storage_pilot/evidence.json)。
+- 公開 GitHub Raw／Release 的 Range 與完整 SHA 驗證、Raw Parquet 遠端及暫存查詢已實測。Windows x64 只完成 DuckDB wheel 封裝增量估算，實際 Windows 相容性與獨立驗收待安排。見 [共享資料倉指引](docs/technical/GITHUB_DATA_REPOSITORY.md)。
+- **BLOCKED**：真實共享資料倉與授權端點、04 長期行情原件授權，以及 v0.6.6 分點樣本。TPEx 歷史成交股數與官源 OpenAPI 對帳不符，成交範圍未證，樣本限效能試點。歷史公布時點與完整覆蓋待驗。
+- 本批回退可關閉未合併 PR，或在 develop 另提回退 PR 反轉本批合併落點。等待執行長安排獨立驗收與接入決策。
 
 ## 未完成及證據
 
