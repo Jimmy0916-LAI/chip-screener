@@ -18,7 +18,7 @@
 | B02.1 | TLS／啟動 | 原 Windows 11 網路 RC7 正常 | REVIEW |
 | B02.2 | 更新 | RC7→RC8、固定入口、失敗回退 | TODO |
 | B02.3 | 三項交付與指引 | 完整 ZIP 根目錄僅 EXE、使用指引.html、resources；B02.4 後驗舊版遷移及更新回退 | TODO |
-| B02.4 | 可攜式個人資料 | resources/personal_data 單一權威位置、設定遷移、手動搬移與更新失敗零資料損失 | FAIL（沙盒）；整合 BLOCKED |
+| B02.4 | 可攜式個人資料 | resources/personal_data 單一權威位置、設定遷移、手動搬移與更新失敗零資料損失 | REVIEW（修復候選；原 FAIL 保留）；整合 BLOCKED |
 | B03.0 | 資料技術試點 | 真實合法代表樣本、壓縮／分片／查詢／RAM／封裝量測、遠端讀取模式與可恢復性 | BLOCKED |
 | B03.1 | 資料倉 | 真實索引及授權分片可讀 | BLOCKED |
 | B03.2 | 資料服務 | 按需讀取、RAM、錯誤與缺失處理 | TODO |
@@ -65,7 +65,14 @@ B01、B06.0 已通過。接續 B02.1 原 Windows 11 TLS 實機確認，再 B02.2
 - 待補：實際授權共享庫及私庫端點、實際 Release Parquet、限流與降級、連續 6／12 月、16／64／128 MiB 分片、歷史可用時點、並行復原、實際磁碟耗盡、Windows 內嵌 Python 相容及 Win11。04 無明確授權，不取用附件、不鏡像；分點合法樣本留 v0.6.6。B03.1 仍 BLOCKED。補驗先取得合法資料及真實授權測試端點；同一固定候選保留既有 PASS，新增證據後獨立複驗受影響項目。不得接入 B03.2 或發布未驗資料。
 - 執行安排：B02.1／B02.2 實機路線不變；可先推進無依賴的 B02.4 個人資料沙盒（不接正式更新器、不引入 DuckDB、不修改既有候選），不因 B03.0 阻塞停工。
 
-## B02.4 獨立驗收｜FAIL（沙盒）；正式整合 BLOCKED
+## B02.4 修復候選｜REVIEW（沙盒）；正式整合 BLOCKED
+
+- 2026-11-29（台北時間），[PR #24](https://github.com/Jimmy0916-LAI/chip-screener/pull/24) 新固定候選 `5efa6378c341f7371f1105e4ea85726d49a4a3ac`，開發基準 `e79661f7b2c5b5b1e99737466816b2706a820ae6`；執行長核對遠端 head、基準、9 檔差異及兩組 CI 成功。PR 開放、未合併；變更限沙盒、QA、CI、文件與排除規則。
+- 開發回報：F01 不相容／未知資料庫拒絕覆寫；確認相容且損壞時先封存原檔及可判定非作用中日誌並驗 SHA。F02 驗核准來源與唯一相符暫存後續跑，未知暫存／來源變更／越界拒絕。F03 SQLite 開檔前唯讀檔頭拒絕 WAL（包括 checkpoint 後無附屬檔）。原 16 項加 7 項回歸，Linux 23/23、Windows D: 22 PASS/1 POSIX SKIP、既有設定及手動匯入 3/3 為開發回報；[沙盒 CI](https://github.com/Jimmy0916-LAI/chip-screener/actions/runs/46254050200) 及 [Windows 建置 CI](https://github.com/Jimmy0916-LAI/chip-screener/actions/runs/46254050185) 兩組工作成功已核對，未獨立執行測試。
+- 下一步：Work 獨立複驗固定候選，重現原三缺陷、核對修復及受影響回歸、資料 SHA 與失敗封存；不接正式 renderer／更新器，不合併、不發布。原獨立 FAIL 不撤銷；新候選 REVIEW 不等於 PASS。B02.1／B02.2 實機及 B02.4 正式整合前置不變。
+- 合夥人交接：可交付固定原始碼與隔離測試證據，禁止將沙盒候選宣稱已修復正式成品。新 Release、Stable 與 Beta 指標暫不切換；待實際成品及必要實機／回歸驗收通過後依 ACCEPTANCE 與創辦人批准發布。
+
+## B02.4 原獨立驗收｜FAIL（歷史固定候選）；正式整合 BLOCKED
 
 - 基準 `73688351b1b3e11c6d5a07ef3a8844b3e1e57a33`、固定失敗候選 `d1d7b1de09b9d3bf70002b83ac4733fa2262a574`、[PR #24](https://github.com/Jimmy0916-LAI/chip-screener/pull/24)。2026-11-29 獨立驗收回報，執行長核對遠端候選一致；PR 未合併，禁止合併失敗候選。保留已驗子項及原始候選，原 PR 繼續最小修復。
 - P0（B02.4-F01）：restore_database() 將不同 application_id、schema 42 且 integrity_check 通過的現行 SQLite 判為損壞，以 schema 1 備份覆寫，測試資料表及紀錄消失。修復前重現；區分損壞、不相容、無法判定及缺檔，對不相容／未知／拒讀一律 fail closed；現行資料及附屬檔不得變更。驗不同 application_id、同 ID 較新 schema、未知 ID、讀取錯誤及正常受控還原。真正損壞時的合法恢復仍須保留原始故障資料及一致性證據，禁止靜默丟失。
