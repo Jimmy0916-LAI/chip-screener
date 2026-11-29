@@ -18,7 +18,7 @@
 | B02.1 | TLS／啟動 | 原 Windows 11 網路 RC7 正常 | REVIEW |
 | B02.2 | 更新 | RC7→RC8、固定入口、失敗回退 | TODO |
 | B02.3 | 三項交付與指引 | 完整 ZIP 根目錄僅 EXE、使用指引.html、resources；B02.4 後驗舊版遷移及更新回退 | TODO |
-| B02.4 | 可攜式個人資料 | resources/personal_data 單一權威位置、設定遷移、手動搬移與更新失敗零資料損失 | TODO |
+| B02.4 | 可攜式個人資料 | resources/personal_data 單一權威位置、設定遷移、手動搬移與更新失敗零資料損失 | FAIL（沙盒）；整合 BLOCKED |
 | B03.0 | 資料技術試點 | 真實合法代表樣本、壓縮／分片／查詢／RAM／封裝量測、遠端讀取模式與可恢復性 | BLOCKED |
 | B03.1 | 資料倉 | 真實索引及授權分片可讀 | BLOCKED |
 | B03.2 | 資料服務 | 按需讀取、RAM、錯誤與缺失處理 | TODO |
@@ -64,6 +64,15 @@ B01、B06.0 已通過。接續 B02.1 原 Windows 11 TLS 實機確認，再 B02.2
 - 暫定值：市場／年月、Zstd 3、64 Ki 列 Row Group、代號／日期排序。集保 Zstd 1 樣本反而較小；行情 Row Group 未達規模差異；OS 快取未清。正式採用參數需大樣本實測，不降原門檻。遠端優先有界暫存全檔 SHA 後查詢；直接 Range 不能替代全檔 SHA。
 - 待補：實際授權共享庫及私庫端點、實際 Release Parquet、限流與降級、連續 6／12 月、16／64／128 MiB 分片、歷史可用時點、並行復原、實際磁碟耗盡、Windows 內嵌 Python 相容及 Win11。04 無明確授權，不取用附件、不鏡像；分點合法樣本留 v0.6.6。B03.1 仍 BLOCKED。補驗先取得合法資料及真實授權測試端點；同一固定候選保留既有 PASS，新增證據後獨立複驗受影響項目。不得接入 B03.2 或發布未驗資料。
 - 執行安排：B02.1／B02.2 實機路線不變；可先推進無依賴的 B02.4 個人資料沙盒（不接正式更新器、不引入 DuckDB、不修改既有候選），不因 B03.0 阻塞停工。
+
+## B02.4 獨立驗收｜FAIL（沙盒）；正式整合 BLOCKED
+
+- 基準 `73688351b1b3e11c6d5a07ef3a8844b3e1e57a33`、固定失敗候選 `d1d7b1de09b9d3bf70002b83ac4733fa2262a574`、[PR #24](https://github.com/Jimmy0916-LAI/chip-screener/pull/24)。2026-11-29 獨立驗收回報，執行長核對遠端候選一致；PR 未合併，禁止合併失敗候選。保留已驗子項及原始候選，原 PR 繼續最小修復。
+- P0（B02.4-F01）：restore_database() 將不同 application_id、schema 42 且 integrity_check 通過的現行 SQLite 判為損壞，以 schema 1 備份覆寫，測試資料表及紀錄消失。修復前重現；區分損壞、不相容、無法判定及缺檔，對不相容／未知／拒讀一律 fail closed；現行資料及附屬檔不得變更。驗不同 application_id、同 ID 較新 schema、未知 ID、讀取錯誤及正常受控還原。真正損壞時的合法恢復仍須保留原始故障資料及一致性證據，禁止靜默丟失。
+- P1（B02.4-F02）：遷移在 .pending 暫存檔已寫、manifest 尚未原子替換的中斷點，原始資料 SHA 不變但同來源與核准 SHA 重試發生 ConflictError。修復須可辨識本次未提交工作、驗指紋、只清理或續跑自身已驗 staging；來源變更、不明 pending、真衝突及路徑越界仍拒絕，保留來源與使用者資料。新增該中斷點及重複重試測試，保留原較晚中斷點測試。
+- P1（B02.4-F03）：活躍 WAL/SHM 已拒絕，但 checkpoint 後無附屬檔的 WAL 資料庫仍被接受，違反 rollback journal 契約。以不改變來源的方式檢查實際 journal_mode 或等效檔案狀態；檢查、備份、還原、重開均拒絕不支援的模式，不得為了驗證偷偷改寫來源或強制 checkpoint；若未來支援 WAL 需另訂遷移契約。本案例未觀察到資料遺失。
+- 已通過：9 檔差異限沙盒、QA、獨立 CI、文件與排除規則；Linux 原 16/16、既有 renderer 3/3；Windows Server 2025 D: 15 PASS/1 POSIX SKIP（[模組 CI](https://github.com/Jimmy0916-LAI/chip-screener/actions/runs/46249413662)），原成品 [CI](https://github.com/Jimmy0916-LAI/chip-screener/actions/runs/46249413619) 通過。固定安裝根、拒寫不外存、symlink/junction/硬連結及名稱拒絕、已知憑證欄位隔離、64 MiB 實寫替身 SHA/身分/mtime 保留與同磁碟搬移均有獨立證據；不將此等同正式接入。
+- 正式整合仍 BLOCKED：renderer/providers、真實舊版遷移、Win11 ACL、跨實體磁碟、自由文字及憑證服務/DPAPI 重新授權、正式更新成功與回退。修復限 F01–03，新增獨立回歸、重跑原 16 項及受影響既有測試、Linux/Windows 沙盒 CI，交新固定候選獨立複驗；不接正式主程式或更新器，不改 RC7/8、B03.0 或發布通道。B02.1 實機主線不變。
 
 ## 未完成及證據
 
