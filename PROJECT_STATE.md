@@ -79,6 +79,13 @@ B01、B06.0 已通過。接續 B02.1 原 Windows 11 TLS 實機確認，再 B02.2
 - Linux 獨立重跑 23/23，既有設定與手動匯入 3/3。[沙盒 CI](https://github.com/Jimmy0916-LAI/chip-screener/actions/runs/46254050200) Linux 23/23、Windows Server 2025 原生 D: 22 PASS/1 POSIX SKIP。[Windows 舊成品 CI](https://github.com/Jimmy0916-LAI/chip-screener/actions/runs/46254050185) 為 RC5 既有產品回歸，ZIP、SHA 與 CI manifest 對應 `4f19982ab65ab6e6d906c4a0a1a7a737f3390fc8`，Git tree 與候選相同，未封裝 PersonalStore。驗收候選未接入產品。
 - 補驗備份目的地不相容／不明資料拒絕且 SHA 不變，以及剛建立暫存目錄中斷後安全重試。整合、正式更新回退、Win11 實機與發布驗收仍待驗，公開通道暫不切換。
 
+### 執行長決議｜F04–F05 最小修復
+
+- 2026-11-29：維持本候選 FAIL，正式整合 BLOCKED；原 PR #24 原分支接續。F01–F03 原案例及已通過的獨立證據保留。新缺陷編號與優先級由執行長指定。
+- P0 B02.4-F04：備份目的地保護。對外來 ID、同 ID 較新 schema、未知／拒讀／損壞／作用中日誌及無法確認所有權的既有目的地 fail closed；不得覆寫或刪除原檔、附屬檔及紀錄。合法既有備份更新須符合契約，並驗中斷、拒寫、原子提交及原備份保留。檢查備份與還原相同的安全邊界，不降低現行保護。
+- P1 B02.4-F05：空 .pending 建立後、manifest 暫存寫入前中斷的續跑回歸。以可驗所有權、核准來源指紋及狀態的 staging 協議解決，不把任意空目錄視為己有，不清除未知內容。覆蓋建立 staging／寫入 manifest／原子替換／後續發布各持久化中斷邊界、重複重試、來源變更、未知檔、越界及併發衝突；未知狀態安全拒絕並保留資料。
+- Codex Sol 高施工；先重現兩項，新增永久回歸，保留原 23 項及既有設定／匯入 3 項，Linux／Windows 沙盒 CI，提交固定 SHA、差異、證據與限制。Work Sol 高獨立複驗後另決議。只改 PersonalStore 沙盒、必要 QA／CI 及契約文件，禁止接正式主程式、更新器、改 RC7/8、B03 或發布通道。B02.1／B02.2 實機主線照舊。
+
 ## B02.4 原獨立驗收｜FAIL（歷史固定候選）；正式整合 BLOCKED
 
 - 基準 `73688351b1b3e11c6d5a07ef3a8844b3e1e57a33`、固定失敗候選 `d1d7b1de09b9d3bf70002b83ac4733fa2262a574`、[PR #24](https://github.com/Jimmy0916-LAI/chip-screener/pull/24)。2026-11-29 獨立驗收回報，執行長核對遠端候選一致；PR 未合併，禁止合併失敗候選。保留已驗子項及原始候選，原 PR 繼續最小修復。
