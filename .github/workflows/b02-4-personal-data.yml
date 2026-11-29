@@ -9,6 +9,16 @@ on:
 permissions:
   contents: read
 jobs:
+  linux-sandbox:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -B -m unittest discover -s desktop/qa -p personal_data_test.py -v
   windows-sandbox:
     runs-on: windows-latest
     steps:

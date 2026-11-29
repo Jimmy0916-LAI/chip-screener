@@ -235,12 +235,26 @@ PersonalStore(sys.argv[1]).initialize(appdata=sys.argv[2], expected_sha256=sys.a
             self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
         self.store.backup_database()
         self.store.write_watchlist(store.EMPTY_WATCHLIST)
-        db_path.write_bytes(b"not SQLite")
+        damaged = bytearray(db_path.read_bytes())
+        damaged[100] = 0xFF  # Invalid schema B-tree page type, with the database identity intact.
+        db_path.write_bytes(damaged)
+        journal = db_path.with_suffix(".sqlite-journal")
+        journal.write_bytes(bytes(512))  # Inactive rollback journal retained by a prior connection.
         with self.assertRaises(sqlite3.DatabaseError):
             self.store.read_watchlist()
         self.store.restore_database()
         self.assertEqual(self.store.read_watchlist(), WATCH)
         self.assertEqual(self.store.read_paper(), PAPER)
+        archive, = (self.store.root / "backups").glob("recovery-*")
+        self.assertEqual((archive / db_path.name).read_bytes(), damaged)
+        self.assertEqual((archive / journal.name).read_bytes(), bytes(512))
+        self.assertFalse(journal.exists())
+        self.assertEqual(v.unpack(archive / "manifest.json", "recovery"), {
+            "status": "damaged", "files": {
+                db_path.name: {"sha256": v.digest(damaged), "bytes": len(damaged)},
+                journal.name: {"sha256": v.digest(bytes(512)), "bytes": 512},
+            },
+        })
         self.store.check()
 
     def test_transaction_process_exit_rolls_back_uncommitted_rows(self):
@@ -256,6 +270,182 @@ with target._operation(), store.connection(target._database) as db:
 """, 78)
         self.assertEqual(self.store.read_watchlist(), WATCH)
         self.store.check()
+
+    def test_f01_foreign_database_with_personal_records_survives_restore(self):
+        self.store.initialize()
+        self.store.backup_database()
+        path = self.core / "personal.sqlite"
+        with store.connection(path) as db, db:
+            db.execute("PRAGMA application_id=12345")
+            db.execute("PRAGMA user_version=42")
+            db.execute("CREATE TABLE personal_records (name TEXT)")
+            db.execute("INSERT INTO personal_records VALUES ('保留的個人紀錄')")
+            self.assertEqual(db.execute("PRAGMA integrity_check").fetchall(), [("ok",)])
+        digest = v.digest(path.read_bytes())
+        with self.assertRaises(v.CompatibilityError):
+            self.store.restore_database()
+        self.assertEqual(v.digest(path.read_bytes()), digest)
+        with store.connection(path, read_only=True) as db:
+            self.assertEqual(db.execute("PRAGMA integrity_check").fetchall(), [("ok",)])
+            self.assertEqual(db.execute("SELECT name FROM personal_records").fetchall(), [("保留的個人紀錄",)])
+            self.assertEqual(db.execute("PRAGMA application_id").fetchone(), (12345,))
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (42,))
+
+    def test_f01_unknown_format_access_failure_and_ambiguous_journal_stay_untouched(self):
+        self.store.initialize()
+        self.store.backup_database()
+        path = self.core / "personal.sqlite"
+        valid = path.read_bytes()
+        journal = path.with_suffix(".sqlite-journal")
+        path.write_bytes(b"not an identified SQLite database")
+        with self.assertRaises(v.CompatibilityError):
+            self.store.restore_database()
+        self.assertEqual(path.read_bytes(), b"not an identified SQLite database")
+
+        path.write_bytes(valid)
+        with store.connection(path) as db:
+            db.execute("PRAGMA application_id=0")
+        unknown_identity = path.read_bytes()
+        with self.assertRaises(v.CompatibilityError):
+            self.store.restore_database()
+        self.assertEqual(path.read_bytes(), unknown_identity)
+
+        path.write_bytes(valid)
+        journal.write_bytes(b"unidentified rollback journal")
+        with self.assertRaises(store.DatabaseUncertain):
+            self.store.restore_database()
+        self.assertEqual(path.read_bytes(), valid)
+        self.assertEqual(journal.read_bytes(), b"unidentified rollback journal")
+        journal.unlink()
+
+        original = Path.open
+        def deny_target(file, *args, **kwargs):
+            if file == path:
+                raise PermissionError("fixture denied")
+            return original(file, *args, **kwargs)
+
+        with patch.object(Path, "open", deny_target), self.assertRaises(PermissionError):
+            self.store.restore_database()
+        with patch.object(sqlite3, "connect", side_effect=sqlite3.OperationalError("fixture read error")), (
+            self.assertRaises(store.DatabaseUncertain)
+        ):
+            self.store.restore_database()
+        self.assertEqual(path.read_bytes(), valid)
+        self.assertEqual(list((self.store.root / "backups").glob("recovery-*")), [])
+
+    def test_f01_missing_target_requires_a_valid_backup_and_no_orphan_journal(self):
+        self.store.initialize()
+        self.store.write_watchlist(WATCH)
+        self.store.backup_database()
+        path = self.core / "personal.sqlite"
+        path.unlink()
+        journal = path.with_suffix(".sqlite-journal")
+        journal.write_bytes(bytes(512))
+        with self.assertRaises(store.DatabaseUncertain):
+            self.store.restore_database()
+        self.assertFalse(path.exists())
+        self.assertEqual(journal.read_bytes(), bytes(512))
+        journal.unlink()
+        self.store.restore_database()
+        self.assertEqual(self.store.read_watchlist(), WATCH)
+
+    def test_f02_exit_after_pending_manifest_is_written_before_replace(self):
+        self.legacy_files()
+        before = files_under(self.appdata)
+        preview = self.store.preview_legacy(appdata=self.appdata)
+        self.child("""
+import os, sys
+from desktop.sandbox.personal_data import store, validation
+original = validation.replace_file
+def interrupt(source, target):
+    if target.parent.name == ".pending" and target.name == "manifest.json":
+        os._exit(81)
+    return original(source, target)
+validation.replace_file = interrupt
+store.PersonalStore(sys.argv[1]).initialize(appdata=sys.argv[2], expected_sha256=sys.argv[3])
+""", 81, self.appdata, preview.sha256)
+        pending = self.store.root / ".pending"
+        self.assertFalse((pending / "manifest.json").exists())
+        self.assertEqual(len(list(pending.glob(".write-*"))), 1)
+        self.assertEqual(before, files_under(self.appdata))
+        pending_files = files_under(pending)
+        changed_browser = {"chipscr_market_mode": "US"}
+        new_preview = self.store.preview_legacy(appdata=self.appdata, browser=changed_browser)
+        for approved in (preview.sha256, new_preview.sha256):
+            with self.assertRaises(v.ConflictError):
+                self.store.initialize(appdata=self.appdata, browser=changed_browser, expected_sha256=approved)
+            self.assertEqual(files_under(pending), pending_files)
+        self.assertEqual(self.store.initialize(appdata=self.appdata, expected_sha256=preview.sha256), "migrated")
+        self.assertFalse(pending.exists())
+        self.assertEqual(self.store.initialize(appdata=self.appdata, expected_sha256=preview.sha256), "already_migrated")
+        self.assertEqual(self.store.read_paper(), PAPER)
+        self.assertEqual(before, files_under(self.appdata))
+
+    def test_f02_unknown_or_out_of_bounds_pending_is_never_deleted(self):
+        self.legacy_files()
+        preview = self.store.preview_legacy(appdata=self.appdata)
+        pending = self.store.root / ".pending"
+        pending.mkdir(parents=True)
+        def attempt(error):
+            with self.assertRaises(error):
+                self.store.initialize(appdata=self.appdata, expected_sha256=preview.sha256)
+            self.assertTrue(pending.is_dir())
+            self.assertFalse(self.core.exists())
+
+        attempt(v.ConflictError)
+        file = pending / ".write-userdata"
+        file.write_bytes(b"unrelated user data")
+        attempt(v.ConflictError)
+        self.assertEqual(file.read_bytes(), b"unrelated user data")
+        file.unlink()
+        (pending / "manifest.json").write_bytes(v.pack("manifest", {"legacy_sha256": preview.sha256}))
+        outside = self.work / "outside"
+        outside.mkdir()
+        link = pending / "settings"
+        directory_link(link, outside)
+        attempt(v.IntegrityError)
+        self.assertEqual(list(outside.iterdir()), [])
+        if os.name == "nt":
+            link.rmdir()
+        else:
+            link.unlink()
+        link.mkdir()
+        document = link / "ui.json"
+        document.write_bytes(b"unrelated owner data")
+        attempt(v.ConflictError)
+        self.assertEqual(document.read_bytes(), b"unrelated owner data")
+
+    def test_f03_checkpointed_wal_is_rejected_without_sidecars(self):
+        self.store.initialize()
+        self.store.backup_database()
+        path = self.core / "personal.sqlite"
+        with store.connection(path) as db:
+            self.assertEqual(db.execute("PRAGMA journal_mode=WAL").fetchone(), ("wal",))
+            self.assertEqual(db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone(), (0, 0, 0))
+        self.assertFalse(path.with_suffix(".sqlite-wal").exists())
+        self.assertFalse(path.with_suffix(".sqlite-shm").exists())
+        digest = v.digest(path.read_bytes())
+        for operation in (self.store.check, self.store.initialize, self.store.backup_database, self.store.restore_database):
+            with self.subTest(operation=operation.__name__), self.assertRaises(v.CompatibilityError):
+                operation()
+            self.assertEqual(v.digest(path.read_bytes()), digest)
+            self.assertFalse(path.with_suffix(".sqlite-wal").exists())
+            self.assertFalse(path.with_suffix(".sqlite-shm").exists())
+
+    def test_f03_checkpointed_wal_backup_is_neither_restored_nor_overwritten(self):
+        self.store.initialize()
+        self.store.backup_database()
+        path = self.core / "personal.sqlite"
+        backup = self.store.root / "backups/personal.sqlite"
+        with store.connection(backup) as db:
+            self.assertEqual(db.execute("PRAGMA journal_mode=WAL").fetchone(), ("wal",))
+            db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+        before = files_under(self.store.root)
+        for operation in (self.store.restore_database, self.store.backup_database):
+            with self.subTest(operation=operation.__name__), self.assertRaises(v.CompatibilityError):
+                operation()
+            self.assertEqual(files_under(self.store.root), before)
+        self.assertTrue(path.exists())
 
     def test_json_checksum_damage_and_previous_generation_recovery(self):
         self.store.initialize()

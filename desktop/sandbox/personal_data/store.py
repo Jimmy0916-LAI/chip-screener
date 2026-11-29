@@ -1,6 +1,7 @@
 """Standalone B02.4 storage. All private data lives under the supplied install root."""
 
 from contextlib import closing, contextmanager
+import hashlib
 from pathlib import Path
 import os
 import re
@@ -113,10 +114,7 @@ def paper_read(db):
 
 @contextmanager
 def connection(path, *, create=False, read_only=False):
-    for suffix in ("", "-journal", "-wal", "-shm"):
-        present = v.checked_path(path.with_name(path.name + suffix))
-        if present and suffix in ("-wal", "-shm"):
-            raise v.IntegrityError("unexpected SQLite WAL sidecar")
+    database_header(path, allow_empty=create)
     mode = "rwc" if create else "ro" if read_only else "rw"
     with closing(sqlite3.connect(path.as_uri() + "?mode=" + mode, uri=True)) as db:
         db.execute("PRAGMA trusted_schema=OFF")
@@ -126,16 +124,46 @@ def connection(path, *, create=False, read_only=False):
         yield db
 
 
+class DatabaseDamage(v.IntegrityError):
+    """Positive evidence of damage in a database already identified as compatible."""
+
+
+class DatabaseUncertain(v.DataError):
+    """The available evidence is insufficient for a safe replacement."""
+
+
+def database_header(path, *, allow_empty=False):
+    for suffix in ("-wal", "-shm"):
+        if v.checked_path(path.with_name(path.name + suffix)):
+            raise v.CompatibilityError("unexpected SQLite WAL sidecar")
+    v.checked_path(path.with_suffix(".sqlite-journal"))
+    if not v.checked_path(path):
+        return None
+    with path.open("rb") as source:
+        header = source.read(100)
+    if allow_empty and not header:
+        return None
+    if len(header) != 100 or not header.startswith(b"SQLite format 3\0"):
+        raise v.CompatibilityError("unrecognized SQLite file format")
+    # SQLite file format offsets 18/19 are the write/read versions. WAL
+    # persists as version 2 after checkpoint and deletion of both sidecars.
+    if header[18:20] != b"\x01\x01":
+        raise v.CompatibilityError("SQLite file does not use rollback journaling")
+    return header
+
+
 def verify_db(db, *, full=False):
     if db.execute("PRAGMA application_id").fetchone() != (APP_ID,):
-        raise v.IntegrityError("incorrect SQLite application ID")
+        raise v.CompatibilityError("incorrect SQLite application ID")
     v.version(db.execute("PRAGMA user_version").fetchone()[0])
     catalog = set(db.execute("SELECT type, name FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%'"))
     if catalog != {("table", name) for name in TABLES}:
-        raise v.IntegrityError("unexpected SQLite schema")
+        raise v.CompatibilityError("unexpected SQLite schema")
     if full:
-        if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)] or db.execute("PRAGMA foreign_key_check").fetchone():
-            raise v.IntegrityError("SQLite integrity check failed")
+        if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+            raise DatabaseDamage("SQLite integrity check found physical damage")
+        if db.execute("PRAGMA foreign_key_check").fetchone():
+            raise v.IntegrityError("SQLite foreign key check failed")
         watch_read(db)
         paper_read(db)
 
@@ -213,17 +241,29 @@ class PersonalStore:
 
     def _publish(self, data, fingerprint):
         stage = self.root / ".pending"
+        marker = stage / "manifest.json"
+        expected = v.pack("manifest", {"legacy_sha256": fingerprint})
+        interrupted_manifest = None
         if v.checked_path(stage, directory=True):
             self._check_pending(stage)
-            marker = stage / "manifest.json"
-            if any(stage.iterdir()) and (
-                not v.checked_path(marker) or v.unpack(marker, "manifest") != {"legacy_sha256": fingerprint}
-            ):
+            files = list(stage.iterdir())
+            if v.checked_path(marker):
+                if not self._matches_bytes(marker, expected):
+                    raise v.ConflictError("pending migration needs its original approved sources")
+                self._check_pending_documents(stage, data.documents)
+                shutil.rmtree(stage)
+            elif (len(files) == 1 and re.fullmatch(r"\.write-[a-z0-9_]{8}", files[0].name)
+                  and self._matches_bytes(files[0], expected)):
+                interrupted_manifest = files[0]
+            else:
                 raise v.ConflictError("pending migration needs its original approved sources")
-            shutil.rmtree(stage)
-        stage.mkdir(mode=0o700)
+        if interrupted_manifest is None:
+            stage.mkdir(mode=0o700)
+        else:
+            v.replace_file(interrupted_manifest, marker)
         try:
-            v.atomic_bytes(stage / "manifest.json", v.pack("manifest", {"legacy_sha256": fingerprint}))
+            if interrupted_manifest is None:
+                v.atomic_bytes(marker, expected)
             for section in CORE_DIRS:
                 (stage / section).mkdir(mode=0o700)
             for section, documents in data.documents.items():
@@ -267,6 +307,24 @@ class PersonalStore:
                 v.checked_path(child)
             else:
                 raise v.IntegrityError("unexpected path in migration staging")
+
+    @staticmethod
+    def _matches_bytes(path, expected):
+        return path.stat().st_size == len(expected) and path.read_bytes() == expected
+
+    def _check_pending_documents(self, stage, documents):
+        if any(path.name.startswith(".write-") for path in stage.iterdir()):
+            raise v.ConflictError("unidentified pending manifest file")
+        for section in CORE_DIRS:
+            directory = stage / section
+            if not v.checked_path(directory, directory=True):
+                continue
+            expected = {f"{name}.json": v.pack(f"{section}/{name}", value)
+                        for name, value in documents.get(section, {}).items()}
+            for path in directory.iterdir():
+                candidates = expected.values() if path.name.startswith(".write-") else (expected.get(path.name),)
+                if not any(data is not None and self._matches_bytes(path, data) for data in candidates):
+                    raise v.ConflictError("unidentified pending personal document")
 
     def _manifest(self):
         data = v.unpack(self._store / "manifest.json", "manifest")
@@ -386,41 +444,87 @@ class PersonalStore:
     def backup_database(self):
         with self._operation():
             target = self.root / "backups" / "personal.sqlite"
-            self._copy_database(self._database, target, readonly_source=False)
+            database_header(target)
+            if v.checked_path(target.with_suffix(".sqlite-journal")):
+                raise DatabaseUncertain("backup destination has a rollback journal")
+            with self._stage_database(self._database, target) as stage:
+                v.replace_file(stage, target)
 
     def restore_database(self):
         with self._operation():
             target = self._database
-            if v.checked_path(target.with_suffix(".sqlite-journal")):
-                # Let SQLite recover a hot journal before inspecting compatibility.
-                with connection(target) as db:
-                    verify_db(db)
-                if v.checked_path(target.with_suffix(".sqlite-journal")):
-                    raise v.IntegrityError("SQLite rollback journal is still present")
-            for suffix in ("-wal", "-shm"):
-                if v.checked_path(target.with_name(target.name + suffix)):
-                    raise v.IntegrityError("unexpected SQLite WAL sidecar")
-            if v.checked_path(target):
-                try:
-                    with connection(target, read_only=True) as db:
-                        verify_db(db)
-                except (v.IntegrityError, sqlite3.DatabaseError):
-                    pass
-            self._copy_database(self.root / "backups" / "personal.sqlite", target, readonly_source=True)
+            journal = target.with_suffix(".sqlite-journal")
+            has_journal = v.checked_path(journal)
+            status = self._restore_status(target, journal if has_journal else None)
+            with self._stage_database(self.root / "backups" / "personal.sqlite", target) as stage:
+                if status == "damaged" or has_journal:
+                    self._preserve_database([target, journal] if has_journal else [target], status)
+                v.replace_file(stage, target)
+                if has_journal:
+                    # Only a proven inactive journal reaches this point. It is
+                    # already archived and is safe to leave if cleanup stops.
+                    journal.unlink()
+                    v.sync_directory(target.parent)
 
     @staticmethod
-    def _copy_database(source, target, *, readonly_source):
+    def _restore_status(target, journal):
+        header = database_header(target)
+        if header is None:
+            if journal is not None:
+                raise DatabaseUncertain("rollback journal exists without a database")
+            return "missing"
+        # Read identity even when SQLite cannot open a corrupt schema page.
+        if int.from_bytes(header[68:72], "big") != APP_ID:
+            raise v.CompatibilityError("incorrect SQLite application ID")
+        v.version(int.from_bytes(header[60:64], "big"))
+        if journal is not None:
+            with journal.open("rb") as source:
+                if source.read(28) not in (b"", bytes(28)):
+                    raise DatabaseUncertain("rollback journal state cannot be established without recovery")
+        try:
+            with connection(target, read_only=True) as db:
+                verify_db(db, full=True)
+        except DatabaseDamage:
+            return "damaged"
+        except sqlite3.DatabaseError as error:
+            code = getattr(error, "sqlite_errorcode", None)
+            if code is not None and (code & 0xff) == sqlite3.SQLITE_CORRUPT:
+                return "damaged"
+            raise DatabaseUncertain("SQLite restore target could not be verified read-only") from error
+        return "compatible"
+
+    def _preserve_database(self, sources, status):
+        folder = Path(tempfile.mkdtemp(prefix="recovery-", dir=self.root / "backups"))
+        records = {}
+        for source in sources:
+            v.checked_path(source)
+            preserved = folder / source.name
+            with source.open("rb") as original, preserved.open("xb") as output:
+                shutil.copyfileobj(original, output)
+                output.flush()
+                os.fsync(output.fileno())
+            with preserved.open("rb") as saved, source.open("rb") as original:
+                fingerprint = hashlib.file_digest(saved, "sha256").hexdigest()
+                if hashlib.file_digest(original, "sha256").hexdigest() != fingerprint:
+                    raise DatabaseUncertain("failed to preserve the original database files")
+            records[source.name] = {"sha256": fingerprint, "bytes": preserved.stat().st_size}
+        v.atomic_bytes(folder / "manifest.json", v.pack("recovery", {"status": status, "files": records}))
+        v.sync_directory(folder.parent)
+
+    @staticmethod
+    @contextmanager
+    def _stage_database(source, target):
         v.checked_path(target)
         fd, name = tempfile.mkstemp(prefix=".db-", suffix=".sqlite", dir=target.parent)
         os.close(fd)
         stage = Path(name)
         try:
-            with connection(source, read_only=readonly_source) as original, connection(stage) as fresh:
+            with connection(source, read_only=True) as original, connection(stage, create=True) as fresh:
                 verify_db(original, full=True)
                 original.backup(fresh)
                 verify_db(fresh, full=True)
             with stage.open("rb+") as output:
                 os.fsync(output.fileno())
-            v.replace_file(stage, target)
+            yield stage
         finally:
             stage.unlink(missing_ok=True)
