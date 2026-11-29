@@ -14,5 +14,6 @@
 |---|---|
 | 個人資料、SQLite/JSON、Parquet/Zstd、DuckDB、資料匯入匯出、查詢效能、B02.4／B03.0／B03.2／B04／B05.4 | [docs/technical/DATA_STORAGE.md](docs/technical/DATA_STORAGE.md) 的相關章節；資料語義另看 DATA_SCHEMA |
 | 共享資料 repo、索引、分片發布、遠端讀取、權限與補缺、B03.0／B03.1／B03.2 | [docs/technical/GITHUB_DATA_REPOSITORY.md](docs/technical/GITHUB_DATA_REPOSITORY.md) 的相關章節；來源授權另看 DATA_SOURCES |
+| 歷史回補、集保、日行情或重用外部資料工程模組 | [skills/chip-screener-external-data/SKILL.md](skills/chip-screener-external-data/SKILL.md)，依 [DATA_SOURCES.md](docs/DATA_SOURCES.md) 選 01／04／05；只查當前相關資源 |
 
 技術指引保存已核定做法、取捨、待測參數、契約及可重現證據入口。新增跨批次重用技術時才新增對應指引，更新此索引；不按版本複製文件，不把過期方案當現行契約。PRODUCT_SPEC 管產品範圍，ARCHITECTURE 管系統邊界，PROJECT_STATE 管進度，ACCEPTANCE 管驗收，技術指引管實作細節；有衝突先釐清並修正權威來源。已驗參數與候選參數必須分開，證據留固定提交／測試路徑。
