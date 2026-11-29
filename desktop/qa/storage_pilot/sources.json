@@ -1,0 +1,255 @@
+{
+  "retrieved_utc": "2026-11-29",
+  "tdcc": [
+    {
+      "file": "tdcc-2026-04-30.csv",
+      "day": "2026-04-30",
+      "sha256": "e2b69495d5b85cdd65ecf76bd6b0ff24367a2fd3e66232a801c6b776429189cb",
+      "url": "https://raw.githubusercontent.com/wirelessr/tdcc-opendata-archive/ca7c30917ec8002e5e93e18da631e1914249e472/snapshots/2026/2026-04-30.csv"
+    },
+    {
+      "file": "tdcc-2026-11-13.csv",
+      "day": "2026-11-13",
+      "sha256": "c3a117022a83a72070d66f4fe81b21d820c09790e24d3f609a2e36f5fd1ad276",
+      "url": "https://raw.githubusercontent.com/wirelessr/tdcc-opendata-archive/ca7c30917ec8002e5e93e18da631e1914249e472/snapshots/2026/2026-11-13.csv"
+    },
+    {
+      "file": "tdcc-2026-11-20.csv",
+      "day": "2026-11-20",
+      "sha256": "af8528288555b0e0d3791d13893992f667ee28f4c4e8b12d2202668d41e8214d",
+      "url": "https://raw.githubusercontent.com/wirelessr/tdcc-opendata-archive/ca7c30917ec8002e5e93e18da631e1914249e472/snapshots/2026/2026-11-20.csv"
+    },
+    {
+      "file": "tdcc-2026-11-27.csv",
+      "day": "2026-11-27",
+      "sha256": "9669ee1d86ac17e636494c1f2d2b7d3cd260155da23d53290f5a46b67163ecdc",
+      "url": "https://raw.githubusercontent.com/wirelessr/tdcc-opendata-archive/ca7c30917ec8002e5e93e18da631e1914249e472/snapshots/2026/2026-11-27.csv"
+    }
+  ],
+  "daily": [
+    {
+      "file": "quotes-275c1a6a07b95540a0f0f4d209a6880c47db3093.json",
+      "day": "2026-09-15",
+      "market": "TWSE",
+      "format": "archive",
+      "sha256": "47f8ff24ccd9743832583efd163173bd2847b7761ed54e0284dd029c9a438795",
+      "url": "https://raw.githubusercontent.com/u159753123-G/codex-taiwan-market-data/275c1a6a07b95540a0f0f4d209a6880c47db3093/data/market/codex_stock_prices_latest.json"
+    },
+    {
+      "file": "quotes-275c1a6a07b95540a0f0f4d209a6880c47db3093.json",
+      "day": "2026-09-16",
+      "market": "TPEX",
+      "format": "archive",
+      "sha256": "47f8ff24ccd9743832583efd163173bd2847b7761ed54e0284dd029c9a438795",
+      "url": "https://raw.githubusercontent.com/u159753123-G/codex-taiwan-market-data/275c1a6a07b95540a0f0f4d209a6880c47db3093/data/market/codex_stock_prices_latest.json"
+    },
+    {
+      "file": "quotes-8961f9141f0ab551dabf3686b886b89c811206b2.json",
+      "day": "2026-09-22",
+      "market": "TWSE",
+      "format": "archive",
+      "sha256": "24f2475d100373446805cf5c45d86c0b8e9b57629e92473c626b102810cd7867",
+      "url": "https://raw.githubusercontent.com/u159753123-G/codex-taiwan-market-data/8961f9141f0ab551dabf3686b886b89c811206b2/data/market/codex_stock_prices_latest.json"
+    },
+    {
+      "file": "quotes-8961f9141f0ab551dabf3686b886b89c811206b2.json",
+      "day": "2026-09-23",
+      "market": "TPEX",
+      "format": "archive",
+      "sha256": "24f2475d100373446805cf5c45d86c0b8e9b57629e92473c626b102810cd7867",
+      "url": "https://raw.githubusercontent.com/u159753123-G/codex-taiwan-market-data/8961f9141f0ab551dabf3686b886b89c811206b2/data/market/codex_stock_prices_latest.json"
+    },
+    {
+      "file": "quotes-6276c6c3ef2ed1d76f91a3f969597aab40474105.json",
+      "day": "2026-09-24",
+      "market": "TWSE",
+      "format": "archive",
+      "sha256": "a117b651f7fdb2186113879112abb424b93484ae784e9ffb81065a8385939018",
+      "url": "https://raw.githubusercontent.com/u159753123-G/codex-taiwan-market-data/6276c6c3ef2ed1d76f91a3f969597aab40474105/data/market/codex_stock_prices_latest.json"
+    },
+    {
+      "file": "quotes-6276c6c3ef2ed1d76f91a3f969597aab40474105.json",
+      "day": "2026-09-29",
+      "market": "TPEX",
+      "format": "archive",
+      "sha256": "a117b651f7fdb2186113879112abb424b93484ae784e9ffb81065a8385939018",
+      "url": "https://raw.githubusercontent.com/u159753123-G/codex-taiwan-market-data/6276c6c3ef2ed1d76f91a3f969597aab40474105/data/market/codex_stock_prices_latest.json"
+    },
+    {
+      "file": "quotes-1a784d5c40659da483976d9072b56ab172a8162c.json",
+      "day": "2026-09-29",
+      "market": "TWSE",
+      "format": "archive",
+      "sha256": "97eac2730fa1b91b740ffc49618cb8006322e2ac7be2ecace1e8d8421ba64b18",
+      "url": "https://raw.githubusercontent.com/u159753123-G/codex-taiwan-market-data/1a784d5c40659da483976d9072b56ab172a8162c/data/market/codex_stock_prices_latest.json"
+    },
+    {
+      "file": "quotes-1a784d5c40659da483976d9072b56ab172a8162c.json",
+      "day": "2026-09-30",
+      "market": "TPEX",
+      "format": "archive",
+      "sha256": "97eac2730fa1b91b740ffc49618cb8006322e2ac7be2ecace1e8d8421ba64b18",
+      "url": "https://raw.githubusercontent.com/u159753123-G/codex-taiwan-market-data/1a784d5c40659da483976d9072b56ab172a8162c/data/market/codex_stock_prices_latest.json"
+    },
+    {
+      "file": "quotes-de206b8400d35f609da273c39fdf36b93a44974b.json",
+      "day": "2026-10-06",
+      "market": "TWSE",
+      "format": "archive",
+      "sha256": "66f744ab583004e497459db65c6f039f4bf36dec99451104841881d5c9a80a28",
+      "url": "https://raw.githubusercontent.com/u159753123-G/codex-taiwan-market-data/de206b8400d35f609da273c39fdf36b93a44974b/data/market/codex_stock_prices_latest.json"
+    },
+    {
+      "file": "quotes-de206b8400d35f609da273c39fdf36b93a44974b.json",
+      "day": "2026-10-07",
+      "market": "TPEX",
+      "format": "archive",
+      "sha256": "66f744ab583004e497459db65c6f039f4bf36dec99451104841881d5c9a80a28",
+      "url": "https://raw.githubusercontent.com/u159753123-G/codex-taiwan-market-data/de206b8400d35f609da273c39fdf36b93a44974b/data/market/codex_stock_prices_latest.json"
+    },
+    {
+      "file": "quotes-824ae88f5b97a5413b630f670c83a1a7fb71b019.json",
+      "day": "2026-10-13",
+      "market": "TWSE",
+      "format": "archive",
+      "sha256": "6f16511fab70f47f2ea62c74c3654812f628f9e7a08fc3ee0d27746ae728bec8",
+      "url": "https://raw.githubusercontent.com/u159753123-G/codex-taiwan-market-data/824ae88f5b97a5413b630f670c83a1a7fb71b019/data/market/codex_stock_prices_latest.json"
+    },
+    {
+      "file": "quotes-824ae88f5b97a5413b630f670c83a1a7fb71b019.json",
+      "day": "2026-10-14",
+      "market": "TPEX",
+      "format": "archive",
+      "sha256": "6f16511fab70f47f2ea62c74c3654812f628f9e7a08fc3ee0d27746ae728bec8",
+      "url": "https://raw.githubusercontent.com/u159753123-G/codex-taiwan-market-data/824ae88f5b97a5413b630f670c83a1a7fb71b019/data/market/codex_stock_prices_latest.json"
+    },
+    {
+      "file": "quotes-3c1b7423e880881b7b011b78c77078dea6c42b62.json",
+      "day": "2026-10-20",
+      "market": "TWSE",
+      "format": "archive",
+      "sha256": "a6ed6fac9bd55780807da012b960a4085f2a137123308806ef8fe2ecb8dbbfa4",
+      "url": "https://raw.githubusercontent.com/u159753123-G/codex-taiwan-market-data/3c1b7423e880881b7b011b78c77078dea6c42b62/data/market/codex_stock_prices_latest.json"
+    },
+    {
+      "file": "quotes-3c1b7423e880881b7b011b78c77078dea6c42b62.json",
+      "day": "2026-10-21",
+      "market": "TPEX",
+      "format": "archive",
+      "sha256": "a6ed6fac9bd55780807da012b960a4085f2a137123308806ef8fe2ecb8dbbfa4",
+      "url": "https://raw.githubusercontent.com/u159753123-G/codex-taiwan-market-data/3c1b7423e880881b7b011b78c77078dea6c42b62/data/market/codex_stock_prices_latest.json"
+    },
+    {
+      "file": "quotes-b2113e922e58fabbb6be967d548a8730d4fa16e0.json",
+      "day": "2026-10-27",
+      "market": "TWSE",
+      "format": "archive",
+      "sha256": "3234caef527be027d562a42462f6a0ecbe457044a1011d0303acf92dc6623218",
+      "url": "https://raw.githubusercontent.com/u159753123-G/codex-taiwan-market-data/b2113e922e58fabbb6be967d548a8730d4fa16e0/data/market/codex_stock_prices_latest.json"
+    },
+    {
+      "file": "quotes-b2113e922e58fabbb6be967d548a8730d4fa16e0.json",
+      "day": "2026-10-28",
+      "market": "TPEX",
+      "format": "archive",
+      "sha256": "3234caef527be027d562a42462f6a0ecbe457044a1011d0303acf92dc6623218",
+      "url": "https://raw.githubusercontent.com/u159753123-G/codex-taiwan-market-data/b2113e922e58fabbb6be967d548a8730d4fa16e0/data/market/codex_stock_prices_latest.json"
+    },
+    {
+      "file": "quotes-91fa466ba8cfba949054274c9322ee4fdac762eb.json",
+      "day": "2026-11-03",
+      "market": "TWSE",
+      "format": "archive",
+      "sha256": "836f2b7f46214d08b6e388d0bffde3b27a3e7c94ac8c4f79329e79e9c561c548",
+      "url": "https://raw.githubusercontent.com/u159753123-G/codex-taiwan-market-data/91fa466ba8cfba949054274c9322ee4fdac762eb/data/market/codex_stock_prices_latest.json"
+    },
+    {
+      "file": "quotes-91fa466ba8cfba949054274c9322ee4fdac762eb.json",
+      "day": "2026-11-04",
+      "market": "TPEX",
+      "format": "archive",
+      "sha256": "836f2b7f46214d08b6e388d0bffde3b27a3e7c94ac8c4f79329e79e9c561c548",
+      "url": "https://raw.githubusercontent.com/u159753123-G/codex-taiwan-market-data/91fa466ba8cfba949054274c9322ee4fdac762eb/data/market/codex_stock_prices_latest.json"
+    },
+    {
+      "file": "quotes-50bfa2ac8fda16b485ee3b529af229c2206d88f6.json",
+      "day": "2026-11-10",
+      "market": "TWSE",
+      "format": "archive",
+      "sha256": "b04baeac5e6b568a32aa87352dc0189473a4826bd4ed77b536d96ef20f192521",
+      "url": "https://raw.githubusercontent.com/u159753123-G/codex-taiwan-market-data/50bfa2ac8fda16b485ee3b529af229c2206d88f6/data/market/codex_stock_prices_latest.json"
+    },
+    {
+      "file": "quotes-50bfa2ac8fda16b485ee3b529af229c2206d88f6.json",
+      "day": "2026-11-11",
+      "market": "TPEX",
+      "format": "archive",
+      "sha256": "b04baeac5e6b568a32aa87352dc0189473a4826bd4ed77b536d96ef20f192521",
+      "url": "https://raw.githubusercontent.com/u159753123-G/codex-taiwan-market-data/50bfa2ac8fda16b485ee3b529af229c2206d88f6/data/market/codex_stock_prices_latest.json"
+    },
+    {
+      "file": "quotes-4040749bc72b3cb64d414a25d371771e6d04c00b.json",
+      "day": "2026-11-17",
+      "market": "TWSE",
+      "format": "archive",
+      "sha256": "460299579840aa12bb336be71b66461c46d308222ce64a6370927225a1638c7b",
+      "url": "https://raw.githubusercontent.com/u159753123-G/codex-taiwan-market-data/4040749bc72b3cb64d414a25d371771e6d04c00b/data/market/codex_stock_prices_latest.json"
+    },
+    {
+      "file": "quotes-4040749bc72b3cb64d414a25d371771e6d04c00b.json",
+      "day": "2026-11-18",
+      "market": "TPEX",
+      "format": "archive",
+      "sha256": "460299579840aa12bb336be71b66461c46d308222ce64a6370927225a1638c7b",
+      "url": "https://raw.githubusercontent.com/u159753123-G/codex-taiwan-market-data/4040749bc72b3cb64d414a25d371771e6d04c00b/data/market/codex_stock_prices_latest.json"
+    },
+    {
+      "file": "quotes-47cc3e4365cb80799add582af351b6e75898273d.json",
+      "day": "2026-11-24",
+      "market": "TWSE",
+      "format": "archive",
+      "sha256": "4884ff8584c58424021ee27d096a0e4a3aedc379cbfb432c2690030e320d428b",
+      "url": "https://raw.githubusercontent.com/u159753123-G/codex-taiwan-market-data/47cc3e4365cb80799add582af351b6e75898273d/data/market/codex_stock_prices_latest.json"
+    },
+    {
+      "file": "quotes-47cc3e4365cb80799add582af351b6e75898273d.json",
+      "day": "2026-11-25",
+      "market": "TPEX",
+      "format": "archive",
+      "sha256": "4884ff8584c58424021ee27d096a0e4a3aedc379cbfb432c2690030e320d428b",
+      "url": "https://raw.githubusercontent.com/u159753123-G/codex-taiwan-market-data/47cc3e4365cb80799add582af351b6e75898273d/data/market/codex_stock_prices_latest.json"
+    },
+    {
+      "file": "quotes-c8315fce9f3424856f7468bcbe926c90d5022b22.json",
+      "day": "2026-11-26",
+      "market": "TWSE",
+      "format": "archive",
+      "sha256": "1b4c19fd79fec14b3734790ba680fe808ff3e6de4f7bc26df6de3b53b8ce7e06",
+      "url": "https://raw.githubusercontent.com/u159753123-G/codex-taiwan-market-data/c8315fce9f3424856f7468bcbe926c90d5022b22/data/market/codex_stock_prices_latest.json"
+    },
+    {
+      "file": "quotes-c8315fce9f3424856f7468bcbe926c90d5022b22.json",
+      "day": "2026-11-27",
+      "market": "TPEX",
+      "format": "archive",
+      "sha256": "1b4c19fd79fec14b3734790ba680fe808ff3e6de4f7bc26df6de3b53b8ce7e06",
+      "url": "https://raw.githubusercontent.com/u159753123-G/codex-taiwan-market-data/c8315fce9f3424856f7468bcbe926c90d5022b22/data/market/codex_stock_prices_latest.json"
+    }
+  ],
+  "official_snapshots": [
+    {
+      "file": "twse_open",
+      "market": "TWSE",
+      "day": "2026-11-27",
+      "sha256": "baab813f906550296473837da81e2f1ce204ebb3fa81f8beadd1f141d71a7df3",
+      "url": "https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL"
+    },
+    {
+      "file": "tpex_example",
+      "market": "TPEX",
+      "day": "2026-11-27",
+      "sha256": "75df91dc89600789f01d0f2bd269928a70abb3f0d7cbe41c5b0240247b6762db",
+      "url": "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes"
+    }
+  ]
+}

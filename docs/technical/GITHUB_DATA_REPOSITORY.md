@@ -23,3 +23,46 @@
 以交易日曆、歷史股票母體及資料種類計應有／已驗覆蓋，缺週、缺日、停牌、零成交、未發布與來源不供應分開；按缺漏分片增量抓取、限流退避、冪等、續跑；查詢 UI 明示資料版本與來源。先 B03.0 實測；B03.1 建真實 catalog／授權分片，B03.2 接共用 adapter，B04 對帳恢復市場主流程。以容量、Git/Release 限額、延遲和營運成本為指標，達限制先評估更合適的物件儲存而非任意創建 repo 或規避限制。新分發服務須另經決策，不改變個人資料位置。
 
 參考：[DuckDB HTTPS](https://duckdb.org/docs/current/core_extensions/httpfs/https)、[GitHub repository limits](https://docs.github.com/en/repositories/creating-and-managing-repositories/repository-limits)、[large files](https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-large-files-on-github)、[releases](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases)。
+
+## 5. B03.0 公開端點與封裝量測（REVIEW）
+
+### GitHub 讀取
+
+| 公開資產 | Range 與完整 SHA-256 | 下載 P50／P95 |
+|---|---|---:|
+| 固定 Raw，Mosaic／美國 BLS 都會區失業率 Parquet，17,528 B | 206，`bytes 0-63/17528`，完整雜湊一致 | 88／112 ms |
+| 固定 Raw，TDCC 2026-04-30 CSV，2,313,365 B | 206，`bytes 0-63/2313365`，完整雜湊一致 | 115／177 ms |
+| jq 1.8.1 Release，`sha256sum.txt`，2,129 B | 302 至 `release-assets.githubusercontent.com` 後 206，`bytes 0-63/2129`，完整雜湊符合 GitHub API digest | 278／348 ms |
+
+TLS 憑證驗證保持開啟，下載 7 次。固定 URL 與 SHA 在 [transport.py](../../desktop/qa/storage_pilot/transport.py)。Mosaic 使用 BSD 3-Clause，BLS 資料為公開領域，TDCC 適用政府資料開放授權第 1 版。公開資產用來驗證傳輸行為。[Mosaic 固定檔案](https://github.com/uwdata/mosaic/blob/012c168f2caadf38fd84ae551ebfe1c1666a5b78/data/bls-metro-unemployment.parquet) [BLS 使用政策](https://www.bls.gov/bls/linksite.htm) [jq Release](https://github.com/jqlang/jq/releases/tag/jq-1.8.1)
+
+- 同一投影查詢的 7,470 列聚合一致。Linux DuckDB `httpfs` 遠端 P50／P95 為 119／251 ms，驗全檔 SHA 後本機查詢為 1.06／3.74 ms，下載時間另計。全次遠端程序峰值 RSS 77.12 MiB，暫存共 2,333,022 B，結束後清除。首次未帶 Cloud HTTPS proxy 時 DuckDB HEAD 連線失敗，沿用環境 proxy 並保留 TLS 驗證後成功。
+- 建議先以既有 HTTPS 客戶端下載索引選中的最小分片，限定暫存與大小，核對完整 SHA／schema 後交本機 DuckDB。直接 Range 保留為進階候選，應先驗真實端點與可獨立驗證的分段。公開 Release 此輪驗的是轉址及位元組讀取，直接 Parquet 查詢只驗 Raw。
+- 真實共享資料倉仍 **BLOCKED**。develop 記錄的建庫 403 尚無解除證據，已登入連線唯讀查示例 `Jimmy0916-LAI/data2026` 回 404，未確認實際私庫 catalog／資產可讀。私庫授權、實際 Release Parquet、限流反應、有界重試及大檔 RSS 留待真實目標。[完整量測](../../desktop/qa/storage_pilot/evidence.json)
+
+### Windows x64 封裝增量
+
+沿用正式打包器的 ZIP DEFLATE level 9。以 CPython 3.13 Windows x64 wheel 名單、metadata 及實際輸出 ZIP 大小量測相對空 ZIP 的增量。以 DuckDB 1.4.4 wheel 為唯一新增執行依賴，wheel 無必要的第三方套件。
+
+| 候選 | ZIP 新增 | 解壓新增 |
+|---|---:|---:|
+| DuckDB，使用暫存下載 | 12,224,743 B（11.66 MiB） | 35,954,067 B（34.29 MiB） |
+| DuckDB 與離線 httpfs | 28,689,686 B（27.36 MiB） | 82,533,801 B（78.71 MiB） |
+
+封裝量測未更改現有 EXE。Windows x64 內嵌 Python 匯入、離線擴充載入、非 C 槽、RSS／關閉釋放及實際成品大小仍待實驗。
+
+### 遠端與封裝重現
+
+在 Linux 以 [本機試點](DATA_STORAGE.md#最小重現) 建立的 `pilot_tmp`、`pilot_qa`、`pilot_py` 接續執行。量測程式核對擴充和 Windows wheel 的固定 SHA-256，不自動安裝擴充。
+
+```sh
+curl -fL https://extensions.duckdb.org/v1.4.4/linux_amd64/httpfs.duckdb_extension.gz -o "$pilot_tmp/httpfs-linux.gz"
+gzip -dc "$pilot_tmp/httpfs-linux.gz" > "$pilot_tmp/httpfs.duckdb_extension"
+"$pilot_py" "$pilot_qa/transport.py" remote --httpfs "$pilot_tmp/httpfs.duckdb_extension"
+
+"$pilot_py" -m pip download --dest "$pilot_tmp" --only-binary=:all: --no-deps \
+  --platform win_amd64 --python-version 3.13 --implementation cp --abi cp313 duckdb==1.4.4
+curl -fL https://extensions.duckdb.org/v1.4.4/windows_amd64/httpfs.duckdb_extension.gz -o "$pilot_tmp/httpfs-win.gz"
+"$pilot_py" "$pilot_qa/transport.py" package \
+  "$pilot_tmp/duckdb-1.4.4-cp313-cp313-win_amd64.whl" --httpfs-gzip "$pilot_tmp/httpfs-win.gz"
+```
