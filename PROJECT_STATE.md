@@ -101,6 +101,13 @@ B01、B06.0 已通過。接續 B02.1 原 Windows 11 TLS 實機確認，再 B02.2
 - Linux 獨立重跑 Python 3.12.14／SQLite 3.53.1 及 Python 3.13.5／SQLite 3.46.1，各 28/28，受影響 renderer 3/3，原 F01–F03 有效證據保留。[沙盒 CI](https://github.com/Jimmy0916-LAI/chip-screener/actions/runs/46262241079) Windows Server 2025 原生 D: 27 PASS／1 POSIX SKIP；[Windows 舊成品 CI](https://github.com/Jimmy0916-LAI/chip-screener/actions/runs/46262241043) 成功，CI Git tree 與候選相同，正式接入與 Win11 實機未驗。
 - 兩種 Linux SQLite runtime 各自留下半寫映像，換另一種後均續跑成功，僅支持該測試組合。其他 runtime 若映像不同，契約要求停止並保留暫存；正式整合須交代 runtime 相容與復原入口，實機斷電及不遵循鎖的外部寫入依正式整合範圍處理。程序退出與合作鎖測試的通過不擴大為這些情境的保證。
 
+### 執行長決議｜P0 B02.4-F06 最小修復
+
+- 固定失敗候選 `9289dca54d79944edb29ad97b5b1a9d427c9e576`，原 PR #24 接續；本候選 FAIL、正式整合 BLOCKED。F01–F05 原案例及兩種 Linux runtime、28 項模組與 3 項回歸有效獨立證據保留。
+- F06：共用 verify_db() 的 SQL LIKE 'sqlite_%' 將底線視為萬用字元，漏驗 sqliteX_personal；執行長已核對固定候選原始碼。精確辨識必要 SQLite 內部物件，優先完整列舉 catalog 並以明確允許契約驗證，不以廣泛名稱模式忽略未知物件；檢查所有呼叫端及同類篩選。未知表、索引、view、trigger 等一律 fail closed；兼容合法內部索引及已核定 schema，不放寬 ID、所有權、日誌、完整性或備份還原保護。
+- Codex Sol 中：先重現兩入口資料遺失，再做最小修復與永久參數化回歸，包含 sqliteX_personal、大小寫與相似前綴、一般額外 schema 物件、合法內部物件；兩入口拒絕後原檔、附屬檔 SHA、表及紀錄不變，正常備份/還原仍通過。保留原 28 項及既有 3 項回歸，Linux/Windows 沙盒 CI。只改相關 schema 驗證、QA 與必要契約/狀態文件，不重構遷移。交固定候選 Work Sol 高獨立複驗；不合併、不接正式產品、不發布。
+- Win11 內嵌 runtime、實機斷電、停止所有寫入端、正式更新回退等仍屬後續整合驗收，不降低既有門檻。B02.1/B02.2 實機主線及 RC4 下載指標不變。
+
 ## B02.4 原獨立驗收｜FAIL（歷史固定候選）；正式整合 BLOCKED
 
 - 基準 `73688351b1b3e11c6d5a07ef3a8844b3e1e57a33`、固定失敗候選 `d1d7b1de09b9d3bf70002b83ac4733fa2262a574`、[PR #24](https://github.com/Jimmy0916-LAI/chip-screener/pull/24)。2026-11-29 獨立驗收回報，執行長核對遠端候選一致；PR 未合併，禁止合併失敗候選。保留已驗子項及原始候選，原 PR 繼續最小修復。
