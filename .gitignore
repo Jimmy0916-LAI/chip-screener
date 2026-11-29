@@ -1,0 +1,4 @@
+# Portable user data never belongs in source control.
+personal_data/
+Personal Data/
+!desktop/sandbox/personal_data/
