@@ -18,7 +18,7 @@
 | B02.1 | TLS／啟動 | 原 Windows 11 網路 RC7 正常 | REVIEW |
 | B02.2 | 更新 | RC7→RC8、固定入口、失敗回退 | TODO |
 | B02.3 | 三項交付與指引 | 完整 ZIP 根目錄僅 EXE、使用指引.html、resources；B02.4 後驗舊版遷移及更新回退 | TODO |
-| B02.4 | 可攜式個人資料 | resources/personal_data 單一權威位置、設定遷移、手動搬移與更新失敗零資料損失 | REVIEW |
+| B02.4 | 可攜式個人資料 | resources/personal_data 單一權威位置、設定遷移、手動搬移與更新失敗零資料損失 | REVIEW（F01–F03 待複驗）；整合 BLOCKED |
 | B03.0 | 資料技術試點 | 真實合法代表樣本、壓縮／分片／查詢／RAM／封裝量測、遠端讀取模式與可恢復性 | BLOCKED |
 | B03.1 | 資料倉 | 真實索引及授權分片可讀 | BLOCKED |
 | B03.2 | 資料服務 | 按需讀取、RAM、錯誤與缺失處理 | TODO |
@@ -56,11 +56,6 @@ B01、B06.0 已通過。接續 B02.1 原 Windows 11 TLS 實機確認，再 B02.2
 
 - 先使用 PR #19 固定 RC7 候選，在原曾失敗的 Windows 11 網路執行 T01；成功後再執行 T02 RC7→RC8。不可把 Windows Server 證據當作實機結果。若失敗僅定位並修復該問題；不改公開通道。
 
-## B02.4 獨立施工｜REVIEW
-
-- develop 基準 `73688351b1b3e11c6d5a07ef3a8844b3e1e57a33`。沙盒與測試候選 `68f4eefde8bec072a158a6f00abfc3aa4c7aaa93`。統一介面驗證瀏覽器與 AppData 遷移、單一根、SQLite 自選及模擬交易、JSON 設定／策略、相容性及分離的備份恢復。舊憑證保留在來源，由接入端另行安排重新授權。
-- Linux 執行 `python -B -m unittest discover -s desktop/qa -p personal_data_test.py -v` 共 16 項通過。包含真實拒寫、程序中斷、搬移及 64 MiB 歷史替身保留。Windows 沙盒工作及 Windows 11 實機驗收分開記錄。正式更新器配接、正式包實測和獨立驗收待安排。見 [個人資料契約與重現](docs/technical/DATA_STORAGE.md#b024-個人資料沙盒契約review)。
-
 ## B03.0 獨立驗收｜BLOCKED（保留子項成果）
 
 - 固定基準 `b0a0b154f48136c5dd9f3dfbfecc67e40531a13f`、候選 `5c6fbec690dc4a31a3e9de242d95382ba024ad69`、[PR #23](https://github.com/Jimmy0916-LAI/chip-screener/pull/23)。2026-11-29 獨立驗收回報整批 BLOCKED；執行長核對遠端候選後記錄。PR 保持開放、未合併，候選內 REVIEW 為歷史施工狀態，本 develop 紀錄為現行結論。保留所有已通過的子項及 [固定量測證據](https://github.com/Jimmy0916-LAI/chip-screener/blob/5c6fbec690dc4a31a3e9de242d95382ba024ad69/desktop/qa/storage_pilot/evidence.json)，補驗不得無故重做。
@@ -69,6 +64,21 @@ B01、B06.0 已通過。接續 B02.1 原 Windows 11 TLS 實機確認，再 B02.2
 - 暫定值：市場／年月、Zstd 3、64 Ki 列 Row Group、代號／日期排序。集保 Zstd 1 樣本反而較小；行情 Row Group 未達規模差異；OS 快取未清。正式採用參數需大樣本實測，不降原門檻。遠端優先有界暫存全檔 SHA 後查詢；直接 Range 不能替代全檔 SHA。
 - 待補：實際授權共享庫及私庫端點、實際 Release Parquet、限流與降級、連續 6／12 月、16／64／128 MiB 分片、歷史可用時點、並行復原、實際磁碟耗盡、Windows 內嵌 Python 相容及 Win11。04 無明確授權，不取用附件、不鏡像；分點合法樣本留 v0.6.6。B03.1 仍 BLOCKED。補驗先取得合法資料及真實授權測試端點；同一固定候選保留既有 PASS，新增證據後獨立複驗受影響項目。不得接入 B03.2 或發布未驗資料。
 - 執行安排：B02.1／B02.2 實機路線不變；可先推進無依賴的 B02.4 個人資料沙盒（不接正式更新器、不引入 DuckDB、不修改既有候選），不因 B03.0 阻塞停工。
+
+## B02.4 獨立驗收｜FAIL（沙盒）；正式整合 BLOCKED
+
+- 基準 `73688351b1b3e11c6d5a07ef3a8844b3e1e57a33`、固定失敗候選 `d1d7b1de09b9d3bf70002b83ac4733fa2262a574`、[PR #24](https://github.com/Jimmy0916-LAI/chip-screener/pull/24)。2026-11-29 獨立驗收回報，執行長核對遠端候選一致；PR 未合併，禁止合併失敗候選。保留已驗子項及原始候選，原 PR 繼續最小修復。
+- P0（B02.4-F01）：restore_database() 將不同 application_id、schema 42 且 integrity_check 通過的現行 SQLite 判為損壞，以 schema 1 備份覆寫，測試資料表及紀錄消失。修復前重現；區分損壞、不相容、無法判定及缺檔，對不相容／未知／拒讀一律 fail closed；現行資料及附屬檔不得變更。驗不同 application_id、同 ID 較新 schema、未知 ID、讀取錯誤及正常受控還原。真正損壞時的合法恢復仍須保留原始故障資料及一致性證據，禁止靜默丟失。
+- P1（B02.4-F02）：遷移在 .pending 暫存檔已寫、manifest 尚未原子替換的中斷點，原始資料 SHA 不變但同來源與核准 SHA 重試發生 ConflictError。修復須可辨識本次未提交工作、驗指紋、只清理或續跑自身已驗 staging；來源變更、不明 pending、真衝突及路徑越界仍拒絕，保留來源與使用者資料。新增該中斷點及重複重試測試，保留原較晚中斷點測試。
+- P1（B02.4-F03）：活躍 WAL/SHM 已拒絕，但 checkpoint 後無附屬檔的 WAL 資料庫仍被接受，違反 rollback journal 契約。以不改變來源的方式檢查實際 journal_mode 或等效檔案狀態；檢查、備份、還原、重開均拒絕不支援的模式，不得為了驗證偷偷改寫來源或強制 checkpoint；若未來支援 WAL 需另訂遷移契約。本案例未觀察到資料遺失。
+- 已通過：9 檔差異限沙盒、QA、獨立 CI、文件與排除規則；Linux 原 16/16、既有 renderer 3/3；Windows Server 2025 D: 15 PASS/1 POSIX SKIP（[模組 CI](https://github.com/Jimmy0916-LAI/chip-screener/actions/runs/46249413662)），原成品 [CI](https://github.com/Jimmy0916-LAI/chip-screener/actions/runs/46249413619) 通過。固定安裝根、拒寫不外存、symlink/junction/硬連結及名稱拒絕、已知憑證欄位隔離、64 MiB 實寫替身 SHA/身分/mtime 保留與同磁碟搬移均有獨立證據；不將此等同正式接入。
+- 正式整合仍 BLOCKED：renderer/providers、真實舊版遷移、Win11 ACL、跨實體磁碟、自由文字及憑證服務/DPAPI 重新授權、正式更新成功與回退。修復限 F01–03，新增獨立回歸、重跑原 16 項及受影響既有測試、Linux/Windows 沙盒 CI，交新固定候選獨立複驗；不接正式主程式或更新器，不改 RC7/8、B03.0 或發布通道。B02.1 實機主線不變。
+
+## B02.4 F01–F03 修復｜REVIEW
+
+- 依 develop `e79661f7b2c5b5b1e99737466816b2706a820ae6` 續作 [PR #24](https://github.com/Jimmy0916-LAI/chip-screener/pull/24)。先在失敗候選重現三項，修復與永久測試提交 `5595e0b46d278023a32e11c5a33970f51330fac3`。
+- F01 拒絕不相容、未知或無法驗證的現行資料，損壞還原先保存原檔與可確認非作用中的日誌及 SHA-256。F02 驗原核准指紋及暫存位元組後承接中斷點。F03 唯讀查 SQLite 檔頭，拒絕無附屬檔的 WAL。
+- 開發端 Linux 原 16 項及新增 7 項均通過，受影響的既有 renderer 回歸 3 項通過。兩平台 CI 與固定候選結果見 PR。本次僅交付沙盒複驗，正式整合仍 BLOCKED。
 
 ## 未完成及證據
 
