@@ -52,3 +52,54 @@ DuckDB 的 memory_limit 並非全程序 RSS 硬上限。限制 threads、memory_
 - 報告採用參數、效能瓶頸、資料覆蓋、分片與依賴版本及固定證據；驗收後將採用值與實際測試入口補入本指引，不另複製一份新版企劃。B03.0 不部署全量資料、不修改策略公式。分點仍為 v0.6.6；不得為此阻塞已合法可測的集保、日 K。
 
 參考：[DuckDB Parquet](https://duckdb.org/docs/stable/data/parquet/overview)、[Parquet tips](https://duckdb.org/docs/current/data/parquet/tips)、[partitioned writes](https://duckdb.org/docs/stable/data/partitioning/partitioned_writes)、[memory limits](https://duckdb.org/docs/current/operations_manual/limits)、[SQLite WAL](https://sqlite.org/wal.html)、[SQLite Backup API](https://sqlite.org/backup.html)。
+
+## B02.4 個人資料沙盒契約（REVIEW）
+
+### 遷移來源
+
+| 舊版實際儲存 | 沙盒入口 |
+|---|---|
+| renderer `chipscr_settings`、`chipscr_applied`、`chipscr_draft`、`chipscr_presets` | 讀取既有 origin 的原始字串。合併設定優先，拆分鍵補缺。保留策略物件與具名策略順序，缺省值在接入時仍由既有 renderer 驗證與補齊。 |
+| renderer `chipscr_featured_case`、`chipscr_market_mode`、`chipscr_snapshot` | 前兩者進 `settings/ui.json`，手動集保快照按日進 `imports/`，保存原有證據與未知觀測時點。 |
+| `%LOCALAPPDATA%/ChipScreener/user-v1/watchlists.json` | SQLite 保存自選資料夾、順序、標的、持股估算欄位及自動名單。 |
+| AppData 下 `paper-trading-v1/index.json` 與 `slots/*.json` | SQLite 保存原存檔順序、活動存檔、帳戶狀態及歷史。交易按存檔／交易 ID 分列，保留順序及 TW／US 原始數值。資料來源是模擬交易。 |
+| AppData 下 `user-v1/` 的 AI、晨報、頻道及更新 JSON 設定 | 只讀已知的非憑證設定檔。晨報、頻道、自選分析的 JSON 成果進 `research/`。市場報價快取、衍生 Markdown、舊更新槽位與憑證檔保留在舊來源供核對。 |
+
+舊資料來源由呼叫端明確傳入 AppData 的 `ChipScreener` 路徑及同一瀏覽器 origin 的鍵值。先停止舊服務與排程，`preview_legacy` 提供數量及 SHA-256。取得同意後以該 SHA 呼叫 `initialize`，重掃來源並檢查文件、索引／存檔配對及重複鍵。遷移從未改寫舊檔或清空瀏覽器資料。相同已完成來源可重試，已有獨立可攜資料、來源改變、無法辨認的舊根或多個來源同時具有權威資料時會停止。舊 `resources/Personal Data/` 若採已知 AppData 目錄結構可預覽。其他結構須先確認格式及解決衝突。
+
+### 統一入口與恢復
+
+`desktop/sandbox/personal_data/store.py` 的 `PersonalStore(install_root)` 要求固定安裝根。相對於該路徑，資料唯一根為 `resources/personal_data/`。宣告的 `store/` 子目錄將核心檔案一次發布，避免部分遷移對外可見。
+
+```text
+resources/personal_data/
+  store/
+    manifest.json
+    settings/
+    strategies/config.json
+    personal.sqlite
+    imports/
+    research/
+  backups/personal.sqlite
+  broker-history/
+```
+
+- `initialize`／`check` 驗 manifest、SQLite 格式及完整性和 JSON 文件。起始遷移在同一根的 `.pending/` 完成驗證後原子改名為 `store/`。中斷後以同一核准來源重試。資料目錄連結、junction、管理檔硬連結及未知版本會拒絕。安裝路徑不可寫會回傳錯誤。
+- `read_document`／`write_document`／`restore_document` 管理設定、策略及受控 ID 的 JSON 匯入／研究文件。缺文件回傳空值，損壞需明確復原。文件封套以種類、版本、SHA-256 驗證，更新前保有上一個有效 `.bak`。已套用、草稿及具名策略共用單一交易單位。寫入採同目錄暫存、flush/fsync 及原子替換。
+- `read_watchlist`／`write_watchlist`、`read_paper`／`write_paper` 用標準 SQLite 交易、外鍵與獨占操作鎖維持一致性。每個呼叫結束即關閉連線，採 rollback journal。備份使用 SQLite Backup API，驗證後才替換備份或還原核心 DB。寫入單位為完整收藏夾或完整模擬交易集合。接入端應保留既有的讀改寫鎖。主機 I/O 回報不明時須重新開啟查核結果。
+- 備份與還原以各 SQLite／JSON 儲存單位為界。搬移整個資料根前須關閉舊版、新版、服務與排程。相容範圍為 schema 1，未知格式拒讀或拒絕覆寫。程式槽位切換共用相容資料根。若未來變更 schema，升級前應為所有受影響的檔案建立一致備份，再實作可逆遷移。沙盒只備份指定核心檔位，`broker-history/` 保留原位。
+- 模組未提供金鑰寫入、匯入或匯出入口，並拒絕已知憑證欄位。舊 AI DPAPI 密文及舊版可能存在的明文秘密皆跳過。接入端須使用獨立的 Windows 帳戶保護或系統憑證服務並在需要時重新授權。呼叫端須把憑證與一般自由文字隔離。一般資料根、驗收資料與憑證不得進產品封裝及 Git。
+
+### 最小重現與接入
+
+在 checkout 根目錄執行。Linux 開發驗證 16 項全數通過，涵蓋中文與空格、實際拒寫、跨程序鎖、SQLite／JSON 寫入中斷、遷移中斷、版本拒絕、搬移及模擬程式槽位回退。64 MiB 分點替身搬移後檔案身分、大小與時間一致，資料庫備份與回退皆未複製它。
+
+```sh
+python -B -m unittest discover -s desktop/qa -p personal_data_test.py -v
+```
+
+Windows 可將環境變數 `B024_TEST_TEMP` 指向非 C 槽可寫目錄，再執行同一指令。PR 的 Windows 沙盒工作使用原生非 C 槽或映射磁碟代號。Windows 11 實機 ACL、DPAPI 重新授權、跨實體磁碟、斷電與正式安裝包仍待驗。
+
+1. 由固定啟動器傳入安裝根。停舊寫入端、讀取既有 browser origin，預覽與批准後遷移，對帳設定、自選、模擬交易及匯入。只有成功完成切換後才停止舊路徑寫入。可重建的市場快取與另有格式的個人匯入應在配接回歸逐一盤點。
+2. 配接 renderer 與既有 providers 的讀寫入口。沿用現有策略與交易驗證，在 UI 回顯拒寫、損壞和版本拒絕。完成 Windows 本機回歸後才安排 B02.2／B02.3 接入及切換保護。
+3. 正式更新器切換程式槽位時須保留唯一根，確認 schema 後只備份受遷移影響的 SQLite／JSON。沙盒 PR 可在合併前關閉或於 develop 另提回退 PR。接入後若要回舊程式，先核對資料格式與備份，保留已遷移資料供對帳。舊來源在切換驗證前保留。

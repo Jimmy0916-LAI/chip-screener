@@ -1,0 +1,39 @@
+name: B02.4 personal data sandbox
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - '.github/workflows/b02-4-personal-data.yml'
+      - 'desktop/sandbox/personal_data/**'
+      - 'desktop/qa/personal_data_test.py'
+permissions:
+  contents: read
+jobs:
+  windows-sandbox:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Test with Chinese paths on a non-C drive letter
+        shell: pwsh
+        run: |
+          $env:B024_TEST_TEMP = $env:RUNNER_TEMP
+          $mapped = $false
+          if ([IO.Path]::GetPathRoot($env:RUNNER_TEMP) -ieq 'C:\') {
+            if (Test-Path 'P:\') { throw 'P: is already occupied' }
+            subst P: $env:RUNNER_TEMP
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot map the sandbox drive' }
+            $mapped = $true
+            $env:B024_TEST_TEMP = 'P:\'
+          }
+          Write-Host "Test drive: $([IO.Path]::GetPathRoot($env:B024_TEST_TEMP)), mapped=$mapped"
+          try {
+            python -B -m unittest discover -s desktop/qa -p personal_data_test.py -v
+            if ($LASTEXITCODE -ne 0) { throw 'B02.4 sandbox regression failed' }
+          } finally {
+            if ($mapped) { subst P: /D }
+          }
