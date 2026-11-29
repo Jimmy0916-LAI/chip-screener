@@ -18,7 +18,7 @@
 | B02.1 | TLS／啟動 | 原 Windows 11 網路 RC7 正常 | REVIEW |
 | B02.2 | 更新 | RC7→RC8、固定入口、失敗回退 | TODO |
 | B02.3 | 三項交付與指引 | 完整 ZIP 根目錄僅 EXE、使用指引.html、resources；B02.4 後驗舊版遷移及更新回退 | TODO |
-| B02.4 | 可攜式個人資料 | resources/personal_data 單一權威位置、設定遷移、手動搬移與更新失敗零資料損失 | TODO |
+| B02.4 | 可攜式個人資料 | resources/personal_data 單一權威位置、設定遷移、手動搬移與更新失敗零資料損失 | REVIEW |
 | B03.0 | 資料技術試點 | 真實合法代表樣本、壓縮／分片／查詢／RAM／封裝量測、遠端讀取模式與可恢復性 | BLOCKED |
 | B03.1 | 資料倉 | 真實索引及授權分片可讀 | BLOCKED |
 | B03.2 | 資料服務 | 按需讀取、RAM、錯誤與缺失處理 | TODO |
@@ -55,6 +55,11 @@ B01、B06.0 已通過。接續 B02.1 原 Windows 11 TLS 實機確認，再 B02.2
 ## 當前任務｜B02.1（TLS 實機，REVIEW）
 
 - 先使用 PR #19 固定 RC7 候選，在原曾失敗的 Windows 11 網路執行 T01；成功後再執行 T02 RC7→RC8。不可把 Windows Server 證據當作實機結果。若失敗僅定位並修復該問題；不改公開通道。
+
+## B02.4 獨立施工｜REVIEW
+
+- develop 基準 `73688351b1b3e11c6d5a07ef3a8844b3e1e57a33`。沙盒與測試候選 `68f4eefde8bec072a158a6f00abfc3aa4c7aaa93`。統一介面驗證瀏覽器與 AppData 遷移、單一根、SQLite 自選及模擬交易、JSON 設定／策略、相容性及分離的備份恢復。舊憑證保留在來源，由接入端另行安排重新授權。
+- Linux 執行 `python -B -m unittest discover -s desktop/qa -p personal_data_test.py -v` 共 16 項通過。包含真實拒寫、程序中斷、搬移及 64 MiB 歷史替身保留。Windows 沙盒工作及 Windows 11 實機驗收分開記錄。正式更新器配接、正式包實測和獨立驗收待安排。見 [個人資料契約與重現](docs/technical/DATA_STORAGE.md#b024-個人資料沙盒契約review)。
 
 ## B03.0 獨立驗收｜BLOCKED（保留子項成果）
 
