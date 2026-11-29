@@ -311,6 +311,17 @@ with target._operation(), store.connection(target._database) as db:
         self.assertEqual(path.read_bytes(), unknown_identity)
 
         path.write_bytes(valid)
+        with store.connection(path) as db, db:
+            db.execute("ALTER TABLE watch_config ADD COLUMN private_note TEXT")
+            db.execute("UPDATE watch_config SET private_note='保留的附加欄位'")
+        unknown_schema = path.read_bytes()
+        with self.assertRaises(v.CompatibilityError):
+            self.store.restore_database()
+        self.assertEqual(path.read_bytes(), unknown_schema)
+        with store.connection(path, read_only=True) as db:
+            self.assertEqual(db.execute("SELECT private_note FROM watch_config").fetchone(), ("保留的附加欄位",))
+
+        path.write_bytes(valid)
         journal.write_bytes(b"unidentified rollback journal")
         with self.assertRaises(store.DatabaseUncertain):
             self.store.restore_database()
@@ -414,6 +425,11 @@ store.PersonalStore(sys.argv[1]).initialize(appdata=sys.argv[2], expected_sha256
         document.write_bytes(b"unrelated owner data")
         attempt(v.ConflictError)
         self.assertEqual(document.read_bytes(), b"unrelated owner data")
+        document.unlink()
+        unrelated_db = pending / "personal.sqlite"
+        unrelated_db.write_bytes(b"unidentified SQLite staging bytes")
+        attempt(v.CompatibilityError)
+        self.assertEqual(unrelated_db.read_bytes(), b"unidentified SQLite staging bytes")
 
     def test_f03_checkpointed_wal_is_rejected_without_sidecars(self):
         self.store.initialize()

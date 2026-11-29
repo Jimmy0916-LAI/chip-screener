@@ -31,9 +31,9 @@ CREATE TABLE paper_trades (
     PRIMARY KEY(slot, id), UNIQUE(slot, ordinal)
 );
 """
-TABLES = {
-    "watch_config", "watch_folders", "watch_items", "watch_auto",
-    "paper_index", "paper_slots", "paper_trades",
+EXPECTED_SCHEMA = {
+    ("table", statement.split()[2], " ".join(statement.split()))
+    for statement in SCHEMA.split(";") if statement.strip()
 }
 EMPTY_WATCHLIST = {"version": 1, "autoEnabled": True, "folders": [
     {"id": "wl_default", "name": "我的自選股", "items": []},
@@ -156,8 +156,10 @@ def verify_db(db, *, full=False):
     if db.execute("PRAGMA application_id").fetchone() != (APP_ID,):
         raise v.CompatibilityError("incorrect SQLite application ID")
     v.version(db.execute("PRAGMA user_version").fetchone()[0])
-    catalog = set(db.execute("SELECT type, name FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%'"))
-    if catalog != {("table", name) for name in TABLES}:
+    catalog = {(kind, name, " ".join((ddl or "").split())) for kind, name, ddl in db.execute(
+        "SELECT type, name, sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%'"
+    )}
+    if catalog != EXPECTED_SCHEMA:
         raise v.CompatibilityError("unexpected SQLite schema")
     if full:
         if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
@@ -251,6 +253,11 @@ class PersonalStore:
                 if not self._matches_bytes(marker, expected):
                     raise v.ConflictError("pending migration needs its original approved sources")
                 self._check_pending_documents(stage, data.documents)
+                database = stage / "personal.sqlite"
+                if v.checked_path(database.with_suffix(".sqlite-journal")):
+                    raise v.ConflictError("pending database has an unverified rollback journal")
+                if v.checked_path(database):
+                    self._verify_migrated_database(database, data)
                 shutil.rmtree(stage)
             elif (len(files) == 1 and re.fullmatch(r"\.write-[a-z0-9_]{8}", files[0].name)
                   and self._matches_bytes(files[0], expected)):
@@ -277,11 +284,7 @@ class PersonalStore:
                 db.execute(f"PRAGMA user_version={v.VERSION}")
                 watch_write(db, data.watchlist if data.watchlist is not None else EMPTY_WATCHLIST)
                 paper_write(db, data.paper if data.paper is not None else EMPTY_PAPER)
-            with connection(stage / "personal.sqlite", read_only=True) as db:
-                verify_db(db, full=True)
-                if ((data.watchlist is not None and watch_read(db) != data.watchlist)
-                        or (data.paper is not None and paper_read(db) != data.paper)):
-                    raise v.IntegrityError("migrated SQLite round-trip differs")
+            self._verify_migrated_database(stage / "personal.sqlite", data)
             self._check_documents(stage)
             for name in CORE_DIRS:
                 v.sync_directory(stage / name)
@@ -311,6 +314,13 @@ class PersonalStore:
     @staticmethod
     def _matches_bytes(path, expected):
         return path.stat().st_size == len(expected) and path.read_bytes() == expected
+
+    @staticmethod
+    def _verify_migrated_database(path, data):
+        with connection(path, read_only=True) as db:
+            verify_db(db, full=True)
+            if watch_read(db) != (data.watchlist or EMPTY_WATCHLIST) or paper_read(db) != (data.paper or EMPTY_PAPER):
+                raise v.ConflictError("pending SQLite records differ from the approved source")
 
     def _check_pending_documents(self, stage, documents):
         if any(path.name.startswith(".write-") for path in stage.iterdir()):
